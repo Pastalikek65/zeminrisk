@@ -165,3 +165,21 @@ def test_liquefaction_endpoint() -> None:
     assert "hazard_class" in first["properties"]
 
 
+def test_damage_multi_hazard_endpoint() -> None:
+    payload = {
+        "pga_g": 0.65,
+        "lpi_average": 16.5,
+        "building_count": 25,
+        "include_insar": True,
+    }
+    res = client.post("/api/v1/damage/multi-hazard", json=payload)
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "success"
+    assert data["summary"]["total_buildings"] == 25
+    assert data["summary"]["lpi_average"] == 16.5
+    assert "failure_modes" in data["summary"]
+    assert len(data["geojson"]["features"]) == 25
+    first_props = data["geojson"]["features"][0]["properties"]
+    assert "primary_failure_mode" in first_props
+    assert "p_collapse_multihazard" in first_props

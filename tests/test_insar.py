@@ -106,5 +106,3 @@ def test_write_cog_with_tiling_and_overviews(tmp_path: pytest.TempPathFactory) -
         # Verify read data
         read_data = src.read(1)
         assert np.allclose(read_data, 0.5)
-
-

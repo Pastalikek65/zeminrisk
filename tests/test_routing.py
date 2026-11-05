@@ -111,5 +111,3 @@ def test_p_median_empty_cases() -> None:
     chosen_empty, cost_empty = solve_p_median_facility_location([], [], p=1)
     assert chosen_empty == []
     assert cost_empty == 0.0
-
-

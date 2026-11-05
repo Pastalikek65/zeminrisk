@@ -351,6 +351,13 @@ class DamageAssessmentRequest(BaseModel):
     building_count: int = Field(default=30, ge=5, le=500)
 
 
+class MultiHazardDamageRequest(BaseModel):
+    pga_g: float = Field(default=0.65, ge=0.01, le=3.0)
+    lpi_average: float = Field(default=15.0, ge=0.0, le=50.0)
+    building_count: int = Field(default=30, ge=5, le=500)
+    include_insar: bool = Field(default=True)
+
+
 @app.post("/api/v1/damage/sample-antakya")
 async def assess_sample_buildings_endpoint(
     req: DamageAssessmentRequest,
@@ -381,6 +388,48 @@ async def assess_sample_buildings_endpoint(
     }
 
 
+@app.post("/api/v1/damage/multi-hazard")
+async def assess_multi_hazard_endpoint(
+    req: MultiHazardDamageRequest,
+) -> dict[str, Any]:
+    """Assess multi-hazard building vulnerability combining shaking and soil liquefaction."""
+    import json
+
+    import numpy as np
+
+    from zemin.damage import assess_multi_hazard_damage, generate_sample_antakya_buildings
+
+    blds = generate_sample_antakya_buildings(count=req.building_count)
+    dpm_arr = np.random.uniform(0.3, 0.9, size=len(blds)) if req.include_insar else None
+
+    assessed = assess_multi_hazard_damage(
+        blds,
+        pga_g=req.pga_g,
+        lpi_values=req.lpi_average,
+        dpm_values=dpm_arr,
+    )
+
+    geojson_str = assessed.to_json()
+    geojson_data = json.loads(geojson_str)
+
+    total_fatalities = float(assessed["estimated_fatalities"].sum())
+    collapsed_count = int((assessed["damage_grade"] == "D4_Collapse").sum())
+    modes = assessed["primary_failure_mode"].value_counts().to_dict()
+
+    return {
+        "status": "success",
+        "summary": {
+            "total_buildings": len(assessed),
+            "collapsed_buildings": collapsed_count,
+            "estimated_fatalities": round(total_fatalities, 1),
+            "pga_input_g": req.pga_g,
+            "lpi_average": req.lpi_average,
+            "failure_modes": modes,
+        },
+        "geojson": geojson_data,
+    }
+
+
 class IsochroneRequest(BaseModel):
     center_lon: float = Field(default=36.160)
     center_lat: float = Field(default=36.202)
@@ -399,8 +448,10 @@ async def compute_isochrone_endpoint(req: IsochroneRequest) -> dict[str, Any]:
     )
     closest_node = min(
         grid.nodes.keys(),
-        key=lambda nid: (grid.nodes[nid].lat - req.center_lat) ** 2
-        + (grid.nodes[nid].lon - req.center_lon) ** 2,
+        key=lambda nid: (
+            (grid.nodes[nid].lat - req.center_lat) ** 2
+            + (grid.nodes[nid].lon - req.center_lon) ** 2
+        ),
     )
     poly = generate_isochrone_polygon(grid, closest_node, req.cutoff_minutes)
 

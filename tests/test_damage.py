@@ -6,6 +6,7 @@ from hypothesis import strategies as st
 from zemin.damage import (
     BuildingTypology,
     assess_building_stock_damage,
+    assess_multi_hazard_damage,
     evaluate_fragility_state_probabilities,
     generate_sample_antakya_buildings,
 )
@@ -69,12 +70,28 @@ def test_assess_building_stock_empty_gdf() -> None:
 
 @given(st.floats(min_value=0.0, max_value=5.0))
 def test_hypothesis_pga_fragility_monotonicity(pga: float) -> None:
-    res = evaluate_fragility_state_probabilities(
-        np.array([pga]), BuildingTypology.RC_PRE_2000
-    )
+    res = evaluate_fragility_state_probabilities(np.array([pga]), BuildingTypology.RC_PRE_2000)
     assert 0.0 <= res["p_collapse"][0] <= 1.0
     assert 0.0 <= res["p_none"][0] <= 1.0
     assert 0.0 <= res["expected_damage_state"][0] <= 4.0
 
 
+def test_assess_multi_hazard_damage_compound_effects() -> None:
+    bld_gdf = generate_sample_antakya_buildings(count=10, seed=42)
 
+    # Moderate shaking (0.25g) alone produces low collapse probability
+    shaking_only = assess_building_stock_damage(bld_gdf, pga_g=0.25)
+    mean_shaking_collapse = shaking_only["p_collapse"].mean()
+
+    # Compound assessment: same moderate shaking (0.25g) PLUS severe liquefaction (LPI = 18.5)
+    compound = assess_multi_hazard_damage(bld_gdf, pga_g=0.25, lpi_values=18.5)
+    mean_compound_collapse = compound["p_collapse_multihazard"].mean()
+
+    assert mean_compound_collapse > mean_shaking_collapse
+    assert "p_geotechnical_failure" in compound.columns
+    assert "primary_failure_mode" in compound.columns
+    assert compound["p_geotechnical_failure"].iloc[0] > 0.80
+
+    # Under high shaking (0.85g) and zero liquefaction (LPI = 0.0) -> Structural Inertial
+    inertial = assess_multi_hazard_damage(bld_gdf, pga_g=0.85, lpi_values=0.0)
+    assert "Structural Inertial" in inertial["primary_failure_mode"].values

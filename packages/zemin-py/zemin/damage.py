@@ -84,9 +84,9 @@ def lognormal_cdf(
     # Approximation of erf for vectorization: 0.5 * (1 + erf(x / sqrt(2)))
     # scipy.special.erf equivalent using math or vectorized expansion
     erf_vec = np.vectorize(math.erf)
-    result[positive_mask] = np.clip(
-        0.5 * (1.0 + erf_vec(x / math.sqrt(2.0))), 0.0, 1.0
-    ).astype(np.float64)
+    result[positive_mask] = np.clip(0.5 * (1.0 + erf_vec(x / math.sqrt(2.0))), 0.0, 1.0).astype(
+        np.float64
+    )
     return result
 
 
@@ -179,9 +179,7 @@ def assess_building_stock_damage(
     # Fatalities = Occupants * P(Collapse) * Indoor_trapped_rate (0.5) * Lethality_rate (0.2)
     lethality_rate = 0.10
     occupants = (
-        gdf["occupancy"].to_numpy(dtype=np.float64)
-        if n > 0
-        else np.zeros(0, dtype=np.float64)
+        gdf["occupancy"].to_numpy(dtype=np.float64) if n > 0 else np.zeros(0, dtype=np.float64)
     )
     gdf["estimated_fatalities"] = np.round(occupants * p_collapse * lethality_rate, 1)
 
@@ -270,3 +268,97 @@ def generate_sample_antakya_buildings(
         },
         crs="EPSG:4326",
     )
+
+
+def assess_multi_hazard_damage(
+    buildings: gpd.GeoDataFrame,
+    pga_g: float | npt.NDArray[np.float64],
+    lpi_values: float | npt.NDArray[np.float64] | None = None,
+    dpm_values: npt.NDArray[np.float64] | None = None,
+) -> gpd.GeoDataFrame:
+    """Assess compound building vulnerability under combined ground shaking and soil liquefaction.
+
+    Incorporates Bird et al. (2006) and HAZUS-MH geotechnical liquefaction damage methodology.
+    Liquefaction-induced bearing capacity loss, differential settlement, and lateral spread
+    interact with inertial structural vibration to exacerbate collapse potential.
+
+    Args:
+        buildings: GeoDataFrame of building footprints.
+        pga_g: Ground shaking Peak Ground Acceleration in g.
+        lpi_values: Iwasaki Liquefaction Potential Index (LPI) array or scalar.
+        dpm_values: Optional Sentinel-1 InSAR Damage Proxy Map coherence loss.
+
+    Returns:
+        GeoDataFrame enriched with shaking, geotechnical, compound collapse, and primary mode.
+    """
+    gdf = assess_building_stock_damage(buildings, pga_g=pga_g, dpm_values=dpm_values)
+    n = len(gdf)
+    if n == 0:
+        gdf["lpi"] = np.array([], dtype=np.float64)
+        gdf["p_geotechnical_failure"] = np.array([], dtype=np.float64)
+        gdf["primary_failure_mode"] = np.array([], dtype=object)
+        return gdf
+
+    if lpi_values is None:
+        lpi_arr = np.zeros(n, dtype=np.float64)
+    elif isinstance(lpi_values, (int, float)):
+        lpi_arr = np.full(n, float(lpi_values), dtype=np.float64)
+    else:
+        lpi_arr = np.asarray(lpi_values, dtype=np.float64)
+
+    # Logistic geotechnical vulnerability model based on Iwasaki LPI (midpoint at LPI=13.0)
+    # LPI < 5  -> p_geo ~ 0.05
+    # LPI = 13 -> p_geo ~ 0.50
+    # LPI >= 18 -> p_geo ~ 0.88
+    p_geo = 1.0 / (1.0 + np.exp(-(lpi_arr - 13.0) / 2.5))
+    p_geo = np.clip(p_geo, 0.0, 0.98)
+
+    # Shaking collapse probability
+    p_shaking_collapse = gdf["p_collapse"].to_numpy(dtype=np.float64)
+
+    # Compound failure: probability that building collapses from shaking OR foundation failure
+    # P_compound = 1 - (1 - P_shaking) * (1 - 0.70 * P_geo)
+    p_compound_collapse = 1.0 - (1.0 - p_shaking_collapse) * (1.0 - 0.70 * p_geo)
+    p_compound_collapse = np.clip(p_compound_collapse, 0.0, 1.0)
+
+    # Determine primary failure driver
+    primary_modes = []
+    for p_shk, p_g in zip(p_shaking_collapse, p_geo, strict=False):
+        if max(p_shk, p_g) < 0.20:
+            primary_modes.append("Minimal Hazard")
+        elif p_g >= 0.50 and p_shk < 0.35:
+            primary_modes.append("Geotechnical Liquefaction")
+        elif p_shk >= 0.50 and p_g < 0.35:
+            primary_modes.append("Structural Inertial")
+        else:
+            primary_modes.append("Compound Multi-Hazard")
+
+    gdf["lpi"] = np.round(lpi_arr, 2)
+    gdf["p_geotechnical_failure"] = np.round(p_geo, 4)
+    gdf["p_collapse_multihazard"] = np.round(p_compound_collapse, 4)
+    gdf["primary_failure_mode"] = primary_modes
+
+    # Re-evaluate damage grades and fatalities using compound collapse probability
+    lethality_rate = 0.10
+    occupants = gdf["occupancy"].to_numpy(dtype=np.float64)
+    gdf["estimated_fatalities"] = np.round(occupants * p_compound_collapse * lethality_rate, 1)
+
+    gdf["damage_grade"] = np.where(
+        gdf["p_collapse_multihazard"] >= 0.50,
+        "D4_Collapse",
+        np.where(
+            gdf["p_extensive"] >= 0.40,
+            "D3_Extensive",
+            np.where(
+                gdf["expected_ds"] >= 1.5,
+                "D2_Moderate",
+                np.where(
+                    gdf["expected_ds"] >= 0.5,
+                    "D1_Slight",
+                    "D0_None",
+                ),
+            ),
+        ),
+    )
+
+    return gdf
