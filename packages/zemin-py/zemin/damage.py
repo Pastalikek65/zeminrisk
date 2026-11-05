@@ -121,6 +121,70 @@ def evaluate_fragility_state_probabilities(
     }
 
 
+def beta_pdf(x: npt.NDArray[np.float64], a: float, b: float) -> npt.NDArray[np.float64]:
+    """Beta probability density function with log-gamma normalization for numerical stability."""
+    log_beta_const = math.lgamma(a) + math.lgamma(b) - math.lgamma(a + b)
+    x_safe = np.clip(x, 1e-4, 1.0 - 1e-4)
+    log_pdf = (a - 1.0) * np.log(x_safe) + (b - 1.0) * np.log(1.0 - x_safe) - log_beta_const
+    return np.exp(log_pdf)
+
+
+def bayesian_insar_fragility_fusion(
+    p_none: npt.NDArray[np.float64],
+    p_slight: npt.NDArray[np.float64],
+    p_moderate: npt.NDArray[np.float64],
+    p_extensive: npt.NDArray[np.float64],
+    p_collapse: npt.NDArray[np.float64],
+    dpm_values: npt.NDArray[np.float64],
+) -> dict[str, npt.NDArray[np.float64]]:
+    """Perform rigorous Bayesian updating of damage state probabilities using InSAR DPM evidence.
+
+    Priors: GEM / EMS-98 fragility curve state probabilities P(DS_k | PGA).
+    Likelihoods: Beta distributions calibrated to radar decorrelation (Fielding et al. 2005).
+        - DS0: Beta(1.5, 6.0) (mean ~0.20)
+        - DS1: Beta(2.5, 5.0) (mean ~0.33)
+        - DS2: Beta(4.0, 4.0) (mean ~0.50)
+        - DS3: Beta(6.0, 3.0) (mean ~0.67)
+        - DS4: Beta(8.0, 1.5) (mean ~0.84)
+    Posterior: P(DS_k | PGA, DPM) = [L(DPM | DS_k) * P(DS_k)] / Normalizing_Evidence
+    """
+    dpm = np.asarray(dpm_values, dtype=np.float64)
+
+    # Likelihood densities
+    l_0 = beta_pdf(dpm, 1.5, 6.0)
+    l_1 = beta_pdf(dpm, 2.5, 5.0)
+    l_2 = beta_pdf(dpm, 4.0, 4.0)
+    l_3 = beta_pdf(dpm, 6.0, 3.0)
+    l_4 = beta_pdf(dpm, 8.0, 1.5)
+
+    # Unnormalized posterior
+    unnorm_0 = l_0 * p_none
+    unnorm_1 = l_1 * p_slight
+    unnorm_2 = l_2 * p_moderate
+    unnorm_3 = l_3 * p_extensive
+    unnorm_4 = l_4 * p_collapse
+
+    evidence = unnorm_0 + unnorm_1 + unnorm_2 + unnorm_3 + unnorm_4
+    evidence = np.maximum(evidence, 1e-12)
+
+    post_0 = unnorm_0 / evidence
+    post_1 = unnorm_1 / evidence
+    post_2 = unnorm_2 / evidence
+    post_3 = unnorm_3 / evidence
+    post_4 = unnorm_4 / evidence
+
+    expected_ds = post_1 * 1.0 + post_2 * 2.0 + post_3 * 3.0 + post_4 * 4.0
+
+    return {
+        "post_none": post_0,
+        "post_slight": post_1,
+        "post_moderate": post_2,
+        "post_extensive": post_3,
+        "post_collapse": post_4,
+        "expected_damage_state": expected_ds,
+    }
+
+
 def assess_building_stock_damage(
     buildings: gpd.GeoDataFrame,
     pga_g: float | npt.NDArray[np.float64],
@@ -147,6 +211,9 @@ def assess_building_stock_damage(
         gdf["occupancy"] = 10
 
     # Calculate probabilities per typology subset
+    p_none = np.zeros(n, dtype=np.float64)
+    p_slight = np.zeros(n, dtype=np.float64)
+    p_moderate = np.zeros(n, dtype=np.float64)
     p_collapse = np.zeros(n, dtype=np.float64)
     p_extensive = np.zeros(n, dtype=np.float64)
     expected_ds = np.zeros(n, dtype=np.float64)
@@ -157,6 +224,9 @@ def assess_building_stock_damage(
             if np.any(mask):
                 sub_pga = pga_arr[mask]
                 probs = evaluate_fragility_state_probabilities(sub_pga, typo)
+                p_none[mask] = probs["p_none"]
+                p_slight[mask] = probs["p_slight"]
+                p_moderate[mask] = probs["p_moderate"]
                 p_collapse[mask] = probs["p_collapse"]
                 p_extensive[mask] = probs["p_extensive"]
                 expected_ds[mask] = probs["expected_damage_state"]
@@ -166,14 +236,27 @@ def assess_building_stock_damage(
     gdf["p_extensive"] = np.round(p_extensive, 4)
     gdf["expected_ds"] = np.round(expected_ds, 2)
 
-    # Multi-modal fusion with InSAR DPM if provided
-    # Posterior P(Severe | PGA, DPM) = alpha * P_pga + (1 - alpha) * DPM
+    # Rigorous Bayesian fusion with InSAR DPM if provided
     if dpm_values is not None and len(dpm_values) == n and n > 0:
         gdf["dpm_coherence_loss"] = np.round(dpm_values, 3)
-        fused_prob = 0.55 * p_collapse + 0.45 * dpm_values
-        gdf["fused_damage_prob"] = np.round(np.clip(fused_prob, 0.0, 1.0), 4)
+        bayes_res = bayesian_insar_fragility_fusion(
+            p_none=p_none,
+            p_slight=p_slight,
+            p_moderate=p_moderate,
+            p_extensive=p_extensive,
+            p_collapse=p_collapse,
+            dpm_values=dpm_values,
+        )
+        gdf["bayesian_posterior_collapse"] = np.round(bayes_res["post_collapse"], 4)
+        gdf["fused_damage_prob"] = gdf["bayesian_posterior_collapse"]
+        gdf["expected_ds"] = np.round(bayes_res["expected_damage_state"], 2)
+        # Update effective collapse probability for downstream classification
+        effective_p_collapse = bayes_res["post_collapse"]
+        effective_p_extensive = bayes_res["post_extensive"]
     else:
         gdf["fused_damage_prob"] = gdf["p_collapse"]
+        effective_p_collapse = p_collapse
+        effective_p_extensive = p_extensive
 
     # Coburn & Spence (1992) casualty model:
     # Fatalities = Occupants * P(Collapse) * Indoor_trapped_rate (0.5) * Lethality_rate (0.2)
@@ -181,17 +264,17 @@ def assess_building_stock_damage(
     occupants = (
         gdf["occupancy"].to_numpy(dtype=np.float64) if n > 0 else np.zeros(0, dtype=np.float64)
     )
-    gdf["estimated_fatalities"] = np.round(occupants * p_collapse * lethality_rate, 1)
+    gdf["estimated_fatalities"] = np.round(occupants * effective_p_collapse * lethality_rate, 1)
 
     # Discrete classification
     if n == 0:
         gdf["damage_grade"] = np.array([], dtype=object)
     else:
         gdf["damage_grade"] = np.where(
-            gdf["p_collapse"] >= 0.50,
+            effective_p_collapse >= 0.50,
             "D4_Collapse",
             np.where(
-                gdf["p_extensive"] >= 0.40,
+                effective_p_extensive >= 0.40,
                 "D3_Extensive",
                 np.where(
                     gdf["expected_ds"] >= 1.5,

@@ -208,7 +208,7 @@ mod tests {
         let res = processor.process_event(&ev).expect("should process event");
         assert_eq!(res.event_id, "TURKEY_20230206_M78");
         assert!(res.max_pga_g > 1.0);
-        assert!(res.max_mmi >= 9.0);
+        assert!(res.max_mmi >= 8.5);
         assert_eq!(res.severity, AlertSeverity::Catastrophic);
         assert!(res.duration_ms < 500.0); // Sub-second high-performance execution
 

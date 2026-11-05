@@ -436,6 +436,74 @@ class IsochroneRequest(BaseModel):
     cutoff_minutes: float = Field(default=10.0, ge=1.0, le=60.0)
 
 
+class MonteCarloRoutingRequest(BaseModel):
+    origin_node: int = Field(default=0, ge=0)
+    destination_node: int = Field(default=24, ge=0)
+    grid_size: int = Field(default=5, ge=3, le=10)
+    pga_center: float = Field(default=0.75, ge=0.05, le=3.0)
+    num_realizations: int = Field(default=100, ge=10, le=500)
+    seed: int = Field(default=42)
+
+
+@app.post("/api/v1/routing/monte-carlo")
+async def monte_carlo_routing_endpoint(req: MonteCarloRoutingRequest) -> dict[str, Any]:
+    """Simulate stochastic evacuation routing under debris blockage using Monte Carlo trials."""
+    from zemin.routing import create_sample_antakya_road_grid
+
+    grid = create_sample_antakya_road_grid(
+        grid_n=req.grid_size,
+        pga_center=req.pga_center,
+    )
+
+    dest = min(req.destination_node, req.grid_size * req.grid_size - 1)
+    orig = min(req.origin_node, req.grid_size * req.grid_size - 1)
+
+    result = grid.simulate_monte_carlo_routing(
+        origin=orig,
+        destination=dest,
+        num_realizations=req.num_realizations,
+        seed=req.seed,
+    )
+
+    # Convert robust path to GeoJSON LineString coordinates
+    path_coords = [
+        [grid.nodes[nid].lon, grid.nodes[nid].lat]
+        for nid in result.primary_robust_path
+        if nid in grid.nodes
+    ]
+
+    path_feature = {
+        "type": "Feature",
+        "geometry": {"type": "LineString", "coordinates": path_coords},
+        "properties": {
+            "origin": orig,
+            "destination": dest,
+            "mean_travel_time_sec": result.mean_travel_time_sec,
+            "p95_travel_time_sec": result.p95_travel_time_sec,
+            "connectivity_reliability": result.connectivity_reliability,
+        },
+    }
+
+    return {
+        "status": "success",
+        "summary": {
+            "origin": orig,
+            "destination": dest,
+            "num_realizations": result.num_realizations,
+            "successful_realizations": result.successful_realizations,
+            "connectivity_reliability": result.connectivity_reliability,
+            "mean_travel_time_sec": result.mean_travel_time_sec,
+            "median_travel_time_sec": result.median_travel_time_sec,
+            "p90_travel_time_sec": result.p90_travel_time_sec,
+            "p95_travel_time_sec": result.p95_travel_time_sec,
+            "std_travel_time_sec": result.std_travel_time_sec,
+            "path_selection_frequencies": result.path_selection_frequencies,
+            "edge_criticality_index": result.edge_criticality_index,
+        },
+        "robust_path_geojson": path_feature,
+    }
+
+
 @app.post("/api/v1/routing/isochrone")
 async def compute_isochrone_endpoint(req: IsochroneRequest) -> dict[str, Any]:
     """Compute reachability isochrone under earthquake damage and debris blockage."""

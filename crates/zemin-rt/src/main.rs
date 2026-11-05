@@ -185,5 +185,48 @@ async fn main() -> anyhow::Result<()> {
     info!("-------------------------------------------------------");
     info!("Scenario benchmarks completed successfully.");
 
+    let m78 = event::SeismicEvent::kahramanmaras_2023();
+    if let Some(res) = processor.process_event(&m78) {
+        info!("-------------------------------------------------------");
+        info!(
+            "Event: {} (M{:.1}) - {}",
+            res.event_id, res.magnitude, res.location_name
+        );
+        info!(
+            "Computation Duration: {:.2} ms ({} nodes)",
+            res.duration_ms, res.points_evaluated
+        );
+        info!("Peak Ground Acceleration (PGA): {:.3} g", res.max_pga_g);
+        info!("Peak Ground Velocity (PGV): {:.1} cm/s", res.max_pgv_cms);
+        info!("Max Instrumental MMI: {:.2}", res.max_mmi);
+        info!(
+            "Severe Impact Area (MMI >= VII): {:.1} km^2",
+            res.severe_impact_area_km2
+        );
+        info!("Alert Level: {:?}", res.severity);
+        if let Some(p) = res.output_geojson_path {
+            info!("Saved ShakeMap GeoJSON to: {}", p);
+        }
+    }
+
+    let m76 = event::SeismicEvent::elbistan_2023();
+    if let Some(res) = processor.process_event(&m76) {
+        info!("-------------------------------------------------------");
+        info!(
+            "Event: {} (M{:.1}) - {}",
+            res.event_id, res.magnitude, res.location_name
+        );
+        info!(
+            "Computation Duration: {:.2} ms ({} nodes)",
+            res.duration_ms, res.points_evaluated
+        );
+        info!("Peak Ground Acceleration (PGA): {:.3} g", res.max_pga_g);
+        info!("Max Instrumental MMI: {:.2}", res.max_mmi);
+        info!("Alert Level: {:?}", res.severity);
+    }
+
+    info!("-------------------------------------------------------");
+    info!("Scenario benchmarks completed successfully.");
+
     Ok(())
 }

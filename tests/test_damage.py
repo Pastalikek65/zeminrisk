@@ -95,3 +95,25 @@ def test_assess_multi_hazard_damage_compound_effects() -> None:
     # Under high shaking (0.85g) and zero liquefaction (LPI = 0.0) -> Structural Inertial
     inertial = assess_multi_hazard_damage(bld_gdf, pga_g=0.85, lpi_values=0.0)
     assert "Structural Inertial" in inertial["primary_failure_mode"].values
+
+
+def test_bayesian_insar_fragility_fusion() -> None:
+    bld_gdf = generate_sample_antakya_buildings(count=5, seed=42)
+
+    # Under moderate shaking (0.35g) alone:
+    shaking_only = assess_building_stock_damage(bld_gdf, pga_g=0.35)
+    prior_collapse = shaking_only["p_collapse"].iloc[0]
+
+    # Extreme InSAR coherence decorrelation (0.92) indicating severe structural collapse:
+    dpm_high = np.full(5, 0.92)
+    fused_high = assess_building_stock_damage(bld_gdf, pga_g=0.35, dpm_values=dpm_high)
+
+    posterior_collapse = fused_high["bayesian_posterior_collapse"].iloc[0]
+    # Bayesian evidence should dramatically increase collapse probability
+    assert posterior_collapse > prior_collapse
+    assert "bayesian_posterior_collapse" in fused_high.columns
+
+    # Low InSAR coherence decorrelation (0.05) indicating intact building:
+    dpm_low = np.full(5, 0.05)
+    fused_low = assess_building_stock_damage(bld_gdf, pga_g=0.35, dpm_values=dpm_low)
+    assert fused_low["bayesian_posterior_collapse"].iloc[0] < posterior_collapse

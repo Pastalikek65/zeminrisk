@@ -14,6 +14,25 @@ from shapely.geometry import MultiPoint, Point, Polygon
 
 
 @dataclass
+class StochasticPathResult:
+    """Statistical summary of Monte Carlo routing under probabilistic debris blockage."""
+
+    origin: int
+    destination: int
+    num_realizations: int
+    successful_realizations: int
+    connectivity_reliability: float  # Fraction of scenarios with reachable route
+    mean_travel_time_sec: float
+    median_travel_time_sec: float
+    p90_travel_time_sec: float
+    p95_travel_time_sec: float
+    std_travel_time_sec: float
+    primary_robust_path: list[int]
+    path_selection_frequencies: dict[str, float]
+    edge_criticality_index: dict[str, float]
+
+
+@dataclass
 class NetworkNode:
     id: int
     lat: float
@@ -149,6 +168,139 @@ class DisasterRoadGraph:
                     heapq.heappush(pq, (nxt_d, edge.v))
 
         return reachable
+
+    def simulate_monte_carlo_routing(
+        self,
+        origin: int,
+        destination: int,
+        num_realizations: int = 150,
+        blocked_penalty_factor: float = 10.0,
+        seed: int = 42,
+    ) -> StochasticPathResult:
+        """Evaluate route reliability and travel time distributions using Monte Carlo simulations.
+
+        In each realization, road segments fail stochastically according to their
+        failure probability (Bernoulli trial). When blocked, segments incur detour/clearance
+        penalties. The empirical path choices and travel times are aggregated across all runs.
+        """
+        if origin not in self.nodes or destination not in self.nodes:
+            return StochasticPathResult(
+                origin=origin,
+                destination=destination,
+                num_realizations=num_realizations,
+                successful_realizations=0,
+                connectivity_reliability=0.0,
+                mean_travel_time_sec=float("inf"),
+                median_travel_time_sec=float("inf"),
+                p90_travel_time_sec=float("inf"),
+                p95_travel_time_sec=float("inf"),
+                std_travel_time_sec=0.0,
+                primary_robust_path=[],
+                path_selection_frequencies={},
+                edge_criticality_index={},
+            )
+
+        rng = np.random.default_rng(seed)
+        times: list[float] = []
+        path_counts: dict[str, int] = defaultdict(int)
+        path_samples: dict[str, list[int]] = {}
+        edge_traversals: dict[tuple[int, int], int] = defaultdict(int)
+
+        for _ in range(num_realizations):
+            # Sample edge weights for this stochastic realization
+            # Run Dijkstra with realized weights
+            dist: dict[int, float] = {node: float("inf") for node in self.nodes}
+            parent: dict[int, int | None] = {node: None for node in self.nodes}
+            dist[origin] = 0.0
+            pq: list[tuple[float, int]] = [(0.0, origin)]
+
+            while pq:
+                d, u = heapq.heappop(pq)
+                if d > dist[u]:
+                    continue
+                if u == destination:
+                    break
+
+                for edge in self.adj[u]:
+                    free_flow = (edge.length_m / 1000.0) / (edge.base_speed_kmh / 3600.0)
+                    is_blocked = rng.uniform(0.0, 1.0) < edge.failure_probability
+                    weight = free_flow * blocked_penalty_factor if is_blocked else free_flow
+
+                    if dist[u] + weight < dist[edge.v]:
+                        dist[edge.v] = dist[u] + weight
+                        parent[edge.v] = u
+                        heapq.heappush(pq, (dist[edge.v], edge.v))
+
+            res_time = dist[destination]
+            if np.isfinite(res_time):
+                times.append(res_time)
+                # Reconstruct path
+                path: list[int] = []
+                curr: int | None = destination
+                while curr is not None:
+                    path.append(curr)
+                    curr = parent[curr]
+                path.reverse()
+
+                path_key = "-".join(map(str, path))
+                path_counts[path_key] += 1
+                if path_key not in path_samples:
+                    path_samples[path_key] = path
+
+                for i in range(len(path) - 1):
+                    edge_pair = (path[i], path[i + 1])
+                    edge_traversals[edge_pair] += 1
+
+        n_success = len(times)
+        if n_success == 0:
+            return StochasticPathResult(
+                origin=origin,
+                destination=destination,
+                num_realizations=num_realizations,
+                successful_realizations=0,
+                connectivity_reliability=0.0,
+                mean_travel_time_sec=float("inf"),
+                median_travel_time_sec=float("inf"),
+                p90_travel_time_sec=float("inf"),
+                p95_travel_time_sec=float("inf"),
+                std_travel_time_sec=0.0,
+                primary_robust_path=[],
+                path_selection_frequencies={},
+                edge_criticality_index={},
+            )
+
+        arr_times = np.array(times, dtype=np.float64)
+        mean_t = float(np.mean(arr_times))
+        median_t = float(np.median(arr_times))
+        p90_t = float(np.percentile(arr_times, 90))
+        p95_t = float(np.percentile(arr_times, 95))
+        std_t = float(np.std(arr_times))
+
+        # Identify most frequent (most robust) path
+        best_path_key = max(path_counts, key=path_counts.get)  # type: ignore[arg-type]
+        robust_path = path_samples[best_path_key]
+
+        freqs = {k: round(v / n_success, 4) for k, v in path_counts.items()}
+        criticality = {
+            f"{u}->{v}": round(count / n_success, 4)
+            for (u, v), count in edge_traversals.items()
+        }
+
+        return StochasticPathResult(
+            origin=origin,
+            destination=destination,
+            num_realizations=num_realizations,
+            successful_realizations=n_success,
+            connectivity_reliability=round(n_success / num_realizations, 4),
+            mean_travel_time_sec=round(mean_t, 2),
+            median_travel_time_sec=round(median_t, 2),
+            p90_travel_time_sec=round(p90_t, 2),
+            p95_travel_time_sec=round(p95_t, 2),
+            std_travel_time_sec=round(std_t, 2),
+            primary_robust_path=robust_path,
+            path_selection_frequencies=freqs,
+            edge_criticality_index=criticality,
+        )
 
 
 def generate_isochrone_polygon(

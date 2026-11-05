@@ -111,3 +111,28 @@ def test_p_median_empty_cases() -> None:
     chosen_empty, cost_empty = solve_p_median_facility_location([], [], p=1)
     assert chosen_empty == []
     assert cost_empty == 0.0
+
+
+def test_monte_carlo_stochastic_routing() -> None:
+    grid = create_sample_antakya_road_grid(grid_n=4, spacing_deg=0.005, pga_center=0.75)
+    origin = 0
+    destination = 15  # Opposite corner of 4x4 grid
+
+    res = grid.simulate_monte_carlo_routing(origin, destination, num_realizations=100, seed=42)
+
+    assert res.origin == origin
+    assert res.destination == destination
+    assert res.num_realizations == 100
+    assert res.successful_realizations > 80
+    assert res.connectivity_reliability > 0.80
+
+    # Monotonic quantile properties
+    assert res.p90_travel_time_sec >= res.median_travel_time_sec
+    assert res.p95_travel_time_sec >= res.p90_travel_time_sec
+    assert res.mean_travel_time_sec > 0.0
+
+    # Path properties
+    assert len(res.primary_robust_path) >= 2
+    assert res.primary_robust_path[0] == origin
+    assert res.primary_robust_path[-1] == destination
+    assert len(res.edge_criticality_index) > 0

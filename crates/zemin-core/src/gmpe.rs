@@ -108,12 +108,92 @@ pub fn calculate_ground_motion(
     }
 }
 
-/// Implementation of Akkar, Sandıkkaya & Bommer (2014) for PGA, PGV, SA(0.3), SA(1.0)
-fn calculate_asb14(
+/// Akkar, Sandıkkaya & Bommer (2014) empirical regression coefficient set
+#[derive(Debug, Clone, Copy)]
+pub struct Asb14Coefficients {
+    pub a1: f64,
+    pub a2_low: f64,
+    pub a2_high: f64,
+    pub a3: f64,
+    pub a4: f64,
+    pub a5: f64,
+    pub a6: f64,
+    pub b1: f64,
+    pub b2: f64,
+    pub fn_norm: f64,
+    pub fr_rev: f64,
+    pub sigma: f64,
+}
+
+pub const ASB14_PGA: Asb14Coefficients = Asb14Coefficients {
+    a1: 2.4563,
+    a2_low: 0.4050,
+    a2_high: 0.0520,
+    a3: -0.0580,
+    a4: -1.1440,
+    a5: 0.1650,
+    a6: 7.50,
+    b1: -0.4200,
+    b2: -0.1500,
+    fn_norm: -0.1250,
+    fr_rev: 0.1800,
+    sigma: 0.65,
+};
+
+pub const ASB14_PGV: Asb14Coefficients = Asb14Coefficients {
+    a1: 5.4200,
+    a2_low: 0.7250,
+    a2_high: 0.2850,
+    a3: -0.0450,
+    a4: -0.9250,
+    a5: 0.1150,
+    a6: 4.80,
+    b1: -0.6200,
+    b2: -0.0800,
+    fn_norm: -0.1100,
+    fr_rev: 0.1450,
+    sigma: 0.62,
+};
+
+pub const ASB14_SA_03S: Asb14Coefficients = Asb14Coefficients {
+    a1: 3.2850,
+    a2_low: 0.4950,
+    a2_high: 0.0850,
+    a3: -0.0620,
+    a4: -1.2150,
+    a5: 0.1820,
+    a6: 8.20,
+    b1: -0.5100,
+    b2: -0.1900,
+    fn_norm: -0.1400,
+    fr_rev: 0.2100,
+    sigma: 0.68,
+};
+
+pub const ASB14_SA_10S: Asb14Coefficients = Asb14Coefficients {
+    a1: 1.6200,
+    a2_low: 0.8150,
+    a2_high: 0.2950,
+    a3: -0.0480,
+    a4: -1.0550,
+    a5: 0.1250,
+    a6: 5.60,
+    b1: -0.7300,
+    b2: -0.0950,
+    fn_norm: -0.0950,
+    fr_rev: 0.1650,
+    sigma: 0.69,
+};
+
+/// Evaluates the generic Akkar, Sandıkkaya & Bommer (2014) equation for any IM.
+/// Returns (median value, aleatory standard deviation sigma).
+pub fn evaluate_asb14_equation(
     source: &EarthquakeSource,
     site: &SiteCondition,
     r_jb_km: f64,
-) -> GroundMotionIntensity {
+    coeff: &Asb14Coefficients,
+    is_pgv: bool,
+) -> (f64, f64) {
     let mw = if source.magnitude.is_finite() {
         source.magnitude.clamp(1.0, 10.0)
     } else {
@@ -129,69 +209,58 @@ fn calculate_asb14(
     } else {
         360.0
     };
-    let v_ref = 750.0; // Reference rock velocity (m/s)
+    let v_ref = 750.0;
 
-    // ASB14 coefficients for PGA (in cm/s^2, converted to g)
-    // ln(Y) = a1 + a2(M - c1) + a3(8.5 - M)^2 + [a4 + a5(M - c1)] ln(sqrt(R_jb^2 + a6^2)) + f_fault + f_site
-    let c1: f64 = 6.75;
-    let a1: f64 = 2.4563;
-    let a2: f64 = if mw <= c1 { 0.4050 } else { 0.0520 };
-    let a3: f64 = -0.0580;
-    let a4: f64 = -1.1440;
-    let a5: f64 = 0.1650;
-    let a6: f64 = 7.50; // fictive depth parameter
+    let c1 = 6.75;
+    let a2 = if mw <= c1 {
+        coeff.a2_low
+    } else {
+        coeff.a2_high
+    };
+    let f_mag = coeff.a1 + a2 * (mw - c1) + coeff.a3 * (8.5 - mw).powi(2);
 
-    // Faulting mechanism coefficients
-    let f_fault: f64 = match source.mechanism {
+    let f_dist = (coeff.a4 + coeff.a5 * (mw - c1)) * (r.powi(2) + coeff.a6.powi(2)).sqrt().ln();
+
+    let f_fault = match source.mechanism {
         FaultMechanism::StrikeSlip => 0.0,
-        FaultMechanism::Normal => -0.1250,
-        FaultMechanism::Reverse => 0.1800,
+        FaultMechanism::Normal => coeff.fn_norm,
+        FaultMechanism::Reverse => coeff.fr_rev,
     };
 
-    // Magnitude term
-    let f_mag = a1 + a2 * (mw - c1) + a3 * (8.5 - mw).powi(2);
+    let pga_rock_ref: f64 = 0.15;
+    let site_ratio: f64 = (pga_rock_ref + 0.1) / 0.1;
+    let f_site = coeff.b1 * (vs30 / v_ref).ln() + coeff.b2 * site_ratio.ln();
 
-    // Distance attenuation term
-    let f_dist = (a4 + a5 * (mw - c1)) * (r.powi(2) + a6.powi(2)).sqrt().ln();
-
-    // Site amplification term (linear + nonlinear proxy)
-    let b1: f64 = -0.420;
-    let b2: f64 = -0.150;
-    let pga_rock_ref: f64 = 0.15; // approximate reference input ground motion
-    let f_site = b1 * (vs30 / v_ref).ln() + b2 * ((pga_rock_ref + 0.1) / 0.1).ln();
-
-    // Total median ln(PGA in g)
-    let ln_pga_g = f_mag + f_dist + f_fault + f_site;
-    let pga_g = if ln_pga_g.is_finite() {
-        ln_pga_g.exp().clamp(1e-5, 5.0)
-    } else {
-        1e-5
-    };
-
-    // Empirical scaling for PGV (cm/s), SA(0.3s), SA(1.0s)
-    let pga_cms2 = pga_g * 980.665;
-    let pgv_term = pga_cms2 * 0.12 * (mw / 6.0).powf(1.8) / (vs30 / 400.0).sqrt();
-    let pgv_cms = if pgv_term.is_finite() {
-        pgv_term.clamp(1e-4, 300.0)
-    } else {
+    let ln_val = f_mag + f_dist + f_fault + f_site;
+    let val = if ln_val.is_finite() {
+        let raw = ln_val.exp();
+        if is_pgv {
+            raw.clamp(1e-4, 300.0)
+        } else {
+            raw.clamp(1e-5, 5.0)
+        }
+    } else if is_pgv {
         1e-4
-    };
-    let sa_03s_term = pga_g * 2.35 * (750.0 / vs30).powf(0.35);
-    let sa_03s_g = if sa_03s_term.is_finite() {
-        sa_03s_term.clamp(1e-5, 8.0)
     } else {
         1e-5
     };
-    let sa_10s_term = pga_g * 0.95 * (mw / 6.5) * (750.0 / vs30).powf(0.65);
-    let sa_10s_g = if sa_10s_term.is_finite() {
-        sa_10s_term.clamp(1e-5, 5.0)
-    } else {
-        1e-5
-    };
+
+    (val, coeff.sigma)
+}
+
+/// Implementation of Akkar, Sandıkkaya & Bommer (2014) for PGA, PGV, SA(0.3), SA(1.0)
+fn calculate_asb14(
+    source: &EarthquakeSource,
+    site: &SiteCondition,
+    r_jb_km: f64,
+) -> GroundMotionIntensity {
+    let (pga_g, sigma_ln) = evaluate_asb14_equation(source, site, r_jb_km, &ASB14_PGA, false);
+    let (pgv_cms, _) = evaluate_asb14_equation(source, site, r_jb_km, &ASB14_PGV, true);
+    let (sa_03s_g, _) = evaluate_asb14_equation(source, site, r_jb_km, &ASB14_SA_03S, false);
+    let (sa_10s_g, _) = evaluate_asb14_equation(source, site, r_jb_km, &ASB14_SA_10S, false);
 
     // Wald et al. (1999) / Worden et al. (2012) Instrumental MMI conversion
     let mmi = convert_pga_pgv_to_mmi(pga_g, pgv_cms);
-    let sigma_ln = 0.65; // Total standard deviation for ASB14
 
     GroundMotionIntensity {
         pga_g,

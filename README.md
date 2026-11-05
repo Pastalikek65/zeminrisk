@@ -311,6 +311,36 @@ cargo run -p zemin-rt --release -- --mock-file ./events.json
 
 ---
 
+## 11. Bayesian Multi-Modal Remote Sensing & Fragility Fusion
+
+Rather than arbitrary heuristic mixing, ZeminRisk implements textbook **Bayesian Data Fusion** between structural ground motion fragility priors and satellite InSAR Damage Proxy Map (DPM) coherence decorrelation evidence:
+
+$$P(DS_k \mid \text{PGA}, \text{DPM}) = \frac{L(\text{DPM} \mid DS_k) \cdot P(DS_k \mid \text{PGA})}{\sum_{j=0}^{4} L(\text{DPM} \mid DS_j) \cdot P(DS_j \mid \text{PGA})}$$
+
+where the likelihood densities $L(\text{DPM} \mid DS_k)$ are modeled as calibrated **Beta distributions** across European Macroseismic Scale damage grades ($DS_0$ through $DS_4$):
+- $DS_0$ (None): $\text{Beta}(1.5, 6.0)$, $\mu \approx 0.20$
+- $DS_1$ (Slight): $\text{Beta}(2.5, 5.0)$, $\mu \approx 0.33$
+- $DS_2$ (Moderate): $\text{Beta}(4.0, 4.0)$, $\mu \approx 0.50$
+- $DS_3$ (Extensive): $\text{Beta}(6.0, 3.0)$, $\mu \approx 0.67$
+- $DS_4$ (Collapse): $\text{Beta}(8.0, 1.5)$, $\mu \approx 0.84$
+
+---
+
+## 12. Monte Carlo Stochastic Routing under Debris Blockage
+
+Urban post-disaster evacuation is inherently stochastic. Overhanging facades, collapsed reinforced concrete frames, and seismic fissures block roadways probabilistically.
+
+`DisasterRoadGraph.simulate_monte_carlo_routing` runs hundreds of stochastic disaster network realizations:
+- **Bernoulli Blockage Sampling:** Each link $e$ fails independently with probability $P_e = f(\text{PGA}, \text{Debris})$.
+- **Detour & Clearance Penalties:** Blocked segments incur severe transit penalties (crawling through rubble or impassable).
+- **Stochastic Metrics:**
+  - Network Connectivity Reliability ($R = N_{\text{reachable}} / N_{\text{total}}$).
+  - Empirical travel time quantiles ($p_{50}, p_{90}, p_{95}$).
+  - Primary Robust Path (the optimal trajectory selected with highest probability under random blockage).
+  - Edge Criticality Index (identifying bottleneck links whose failure causes the most severe system-wide delays).
+
+---
+
 ## 🗺 Roadmap
 
 - [x] **M1 (v0.1.0):** Native Rust GMPE engine (`zemin-core`), geodetic rasterizer, and parallel real-time simulator (`zemin-rt`).
@@ -321,6 +351,7 @@ cargo run -p zemin-rt --release -- --mock-file ./events.json
 - [x] **M6 (v1.0.0):** WebGL 3D Digital Twin UI (MapLibre GL v4 + React 18 + Vite).
 - [x] **M7 (v1.1.0):** Soil liquefaction susceptibility (Iwasaki LPI), Seed-Idriss CSR, and Asi River floodplain zonation (`zemin.liquefaction`).
 - [x] **M8 (v1.2.0):** OGC GeoParquet 1.1.0 cloud lakehouse, multi-hazard structural-geotechnical interaction, and live USGS streamer daemon (`zemin-rt`).
+- [x] **M9 (v1.3.0):** Dedicated period-dependent ASB14 coefficients, Beta-likelihood Bayesian InSAR fusion, and Monte Carlo evacuation routing.
 
 ---
 

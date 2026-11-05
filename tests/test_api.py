@@ -106,6 +106,27 @@ def test_routing_isochrone_endpoint() -> None:
     assert len(data["isochrone_geojson"]["coordinates"][0]) >= 3
 
 
+def test_monte_carlo_routing_endpoint() -> None:
+    payload = {
+        "origin_node": 0,
+        "destination_node": 15,
+        "grid_size": 4,
+        "pga_center": 0.70,
+        "num_realizations": 50,
+        "seed": 42,
+    }
+    res = client.post("/api/v1/routing/monte-carlo", json=payload)
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "success"
+    summary = data["summary"]
+    assert summary["connectivity_reliability"] > 0.70
+    assert summary["p95_travel_time_sec"] >= summary["median_travel_time_sec"]
+    assert "robust_path_geojson" in data
+    assert data["robust_path_geojson"]["geometry"]["type"] == "LineString"
+    assert len(data["robust_path_geojson"]["geometry"]["coordinates"]) >= 2
+
+
 def test_ogc_conformance_endpoint() -> None:
     res = client.get("/conformance")
     assert res.status_code == 200
