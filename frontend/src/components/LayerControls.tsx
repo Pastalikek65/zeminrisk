@@ -1,6 +1,6 @@
 import React from 'react';
 import { LayerVisibility } from '../types';
-import { Layers, Eye, EyeOff, Boxes, Activity, Satellite, Route, Zap, Radio, Droplets } from 'lucide-react';
+import { Layers, Eye, EyeOff, Boxes, Activity, Satellite, Route, Zap, Radio, Droplets, HeartPulse } from 'lucide-react';
 
 interface LayerControlsProps {
   visibility: LayerVisibility;
@@ -186,6 +186,29 @@ export const LayerControls: React.FC<LayerControlsProps> = ({
           </div>
           <button className="layer-visibility-toggle">
             {visibility.liquefaction ? (
+              <Eye size={16} className="text-cyan-400" />
+            ) : (
+              <EyeOff size={16} className="text-gray-500" />
+            )}
+          </button>
+        </div>
+
+        {/* Layer 8: Critical Infrastructure & Lifelines */}
+        <div
+          className={`layer-item ${visibility.criticalInfrastructure ? 'layer-active' : 'layer-inactive'}`}
+          onClick={() => onToggle('criticalInfrastructure')}
+        >
+          <div className="layer-left">
+            <div className="layer-icon-badge bg-rose-500/10 text-rose-400">
+              <HeartPulse size={15} />
+            </div>
+            <div className="layer-info">
+              <div className="layer-name">Kritik Tesisler & Köprüler</div>
+              <div className="layer-meta-desc">Hastaneler, İtfaiye, Asi Köprüleri & Toplanma</div>
+            </div>
+          </div>
+          <button className="layer-visibility-toggle">
+            {visibility.criticalInfrastructure ? (
               <Eye size={16} className="text-cyan-400" />
             ) : (
               <EyeOff size={16} className="text-gray-500" />

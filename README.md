@@ -33,6 +33,7 @@ Conventional post-earthquake impact systems (e.g., USGS PAGER) typically take 20
 2. **Scientific Ground Motion Engine (`zemin-core`):** Native Rust implementation of regional GMPEs (Akkar, Sandıkkaya & Bommer 2014 [ASB14]) with nonlinear $V_{s30}$ site amplification and faulting style mechanics.
 3. **Cloud-Native Geospatial Stack:** PostGIS 16 (pgRouting + H3 spatial indexing), Martin MVT tile server, and MinIO S3 object store for COG (Cloud-Optimized GeoTIFFs) and GeoParquet.
 4. **OGC-Compliant API & CLI:** Standardized OGC API Features/Processes endpoints built on FastAPI.
+5. **Interactive 3D Digital Twin & Satellite GIS (v2.5 PRO):** Maxar/Airbus orbital imagery, AWS Terrarium DEM 3D physical elevation, street-aligned building digital twin (EMS-98 D1-D4), TBDY-2018 building dossiers, municipal disaster loss reports, and critical lifeline routing.
 
 ---
 
@@ -80,6 +81,44 @@ flowchart TB
     TILE --> MAP
     CLI --> API
 ```
+
+---
+
+## 🏙 Enterprise 3D GIS & Disaster Intelligence Suite (v2.5 PRO)
+
+ZeminRisk features a web-based, GPU-accelerated **3D Web GIS Digital Twin** designed for municipal command centers, structural engineers, and search & rescue (SAR) authorities:
+
+1. **Orbital True Satellite Imagery & 3D Terrain:**
+   - Real-world Maxar / Airbus satellite photography (`Esri World_Imagery`) coupled with `World_Transportation` and `World_Boundaries_and_Places` overlays.
+   - **AWS Terrarium DEM** 3D physical elevation with $1.35\times$ exaggeration, modeling the Asi river gorge and Habib-i Neccar mountain ranges.
+   - 4-mode instant basemap switcher: `[🌐 Uydu + Sokak]`, `[🛰️ Saf Uydu]`, `[🏔️ Topografik]`, `[🌑 Karanlık]`.
+
+2. **Street-Aligned 3D Architectural Building Twin:**
+   - Real-world building footprints rotated to the urban street azimuth ($\theta = 33^\circ$, matching Asi River axis).
+   - Realistic courtyard complexes (L-shapes) and perimeter blocks with real identities (Rönesans Rezidans, Kule Apartmanı, İlke Apartmanı).
+   - Extruded heights, EMS-98 damage classifications ($DS_0 - DS_4$), collapse probabilities, and occupancy metrics.
+
+3. **TBDY-2018 Engineering Building Dossier (`BuildingDossierModal`):**
+   - Interactive modal evaluating building-specific Turkish Earthquake Code (TBDY-2018 Chapter 2) elastic ($S_{ae}$) and reduced ($S_{aR}$) design response spectra.
+   - Natural vibration period calculation ($T_1 \approx C_t H^{3/4}$), plateau evaluation ($T_A, T_B$), and base shear ratio ($V_t / W$).
+   - Structural vulnerability evaluation (soft story $A1$, short column $B2$, heavy overhangs, corrosion).
+   - Concrete retrofitting recommendations (CFRP column jackets, shear wall additions, seismic isolation).
+   - Official print/PDF export format with inspection stamp and QR code.
+
+4. **Municipal Disaster Impact & Executive AFAD Report (`ExecutiveReportModal`):**
+   - Macro disaster impact KPIs: Debris volume ($m^3$) and weight (tons) via FEMA/JICA models, emergency container shelter demand, severe injuries, and direct economic loss (TRY/USD).
+   - SAR priority zones with trapped occupant estimations and heavy machinery needs.
+   - Critical infrastructure operational status matrix (Hospitals, Fire, Bridges, Shelters).
+
+5. **Building Inventory & Multi-Criteria Filtering Drawer:**
+   - Live search by building name, ID, or structural typology.
+   - Multi-criteria filters: Damage Grade ($DS_1 - DS_4$), floor count (1-4, 5-8, 9+ stories), and collapse risk threshold.
+   - 1-click smooth camera fly-to animation with building highlight.
+
+6. **CBS Geodesic Spatial Analysis Toolbox:**
+   - Interactive geodesic distance ruler (meters / km).
+   - Polygon surface area calculator ($m^2$ and hectares).
+   - 3D Topographic and Liquefaction basin cross-section profile (A - A' Transect).
 
 ---
 

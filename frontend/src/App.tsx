@@ -1,5 +1,11 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import maplibregl, { Map as MapLibreMap, NavigationControl, ScaleControl, FullscreenControl, Popup } from 'maplibre-gl';
+import maplibregl, {
+  Map as MapLibreMap,
+  NavigationControl,
+  ScaleControl,
+  FullscreenControl,
+  Popup,
+} from 'maplibre-gl';
 import { Header } from './components/Header';
 import { MetricsPanel } from './components/MetricsPanel';
 import { LayerControls } from './components/LayerControls';
@@ -7,6 +13,11 @@ import { ScenarioSelector } from './components/ScenarioSelector';
 import { CustomSimulationModal } from './components/CustomSimulationModal';
 import { ResponseSpectrumModal } from './components/ResponseSpectrumModal';
 import { Legend } from './components/Legend';
+import { BuildingDossierModal } from './components/BuildingDossierModal';
+import { ExecutiveReportModal } from './components/ExecutiveReportModal';
+import { BuildingInventoryDrawer } from './components/BuildingInventoryDrawer';
+import { GisToolbox, GisToolMode } from './components/GisToolbox';
+import { TransectProfileModal } from './components/TransectProfileModal';
 import {
   PRESET_SCENARIOS,
   loadScenarioData,
@@ -17,11 +28,51 @@ import {
   HazardMetrics,
   LayerVisibility,
   CustomSimulationParams,
+  BuildingInventoryItem,
 } from './types';
-import { Eye, Compass, Building, Activity, RotateCcw, Download, TrendingUp } from 'lucide-react';
+import {
+  Building,
+  Activity,
+  Compass,
+  Download,
+  TrendingUp,
+} from 'lucide-react';
 import { COMPREHENSIVE_BASEMAP_STYLE, BasemapMode } from './services/basemaps';
 import { BasemapSwitcher } from './components/BasemapSwitcher';
 import './App.css';
+
+// Haversine distance in meters
+function computeDistanceMeters(p1: [number, number], p2: [number, number]): number {
+  const R = 6371000;
+  const dLat = ((p2[1] - p1[1]) * Math.PI) / 180;
+  const dLon = ((p2[0] - p1[0]) * Math.PI) / 180;
+  const lat1 = (p1[1] * Math.PI) / 180;
+  const lat2 = (p2[1] * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.sin(dLon / 2) * Math.sin(dLon / 2) * Math.cos(lat1) * Math.cos(lat2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+// Planar polygon area in m²
+function computePolygonAreaM2(points: Array<[number, number]>): number {
+  if (points.length < 3) return 0;
+  const avgLat = (points.reduce((sum, p) => sum + p[1], 0) / points.length) * (Math.PI / 180);
+  const kx = 111320 * Math.cos(avgLat);
+  const ky = 110540;
+
+  let area = 0;
+  for (let i = 0; i < points.length; i++) {
+    const j = (i + 1) % points.length;
+    const xi = points[i][0] * kx;
+    const yi = points[i][1] * ky;
+    const xj = points[j][0] * kx;
+    const yj = points[j][1] * ky;
+    area += xi * yj - xj * yi;
+  }
+  return Math.abs(area) / 2;
+}
 
 export const App: React.FC = () => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -34,8 +85,23 @@ export const App: React.FC = () => {
   const [isLiveApi, setIsLiveApi] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [metrics, setMetrics] = useState<HazardMetrics | null>(null);
+
+  // Modals & Panels
   const [isCustomModalOpen, setIsCustomModalOpen] = useState<boolean>(false);
   const [isSpectrumModalOpen, setIsSpectrumModalOpen] = useState<boolean>(false);
+  const [isReportModalOpen, setIsReportModalOpen] = useState<boolean>(false);
+  const [isInventoryDrawerOpen, setIsInventoryDrawerOpen] = useState<boolean>(false);
+  const [isTransectModalOpen, setIsTransectModalOpen] = useState<boolean>(false);
+
+  // Selected Building for Engineering Dossier
+  const [selectedBuilding, setSelectedBuilding] = useState<BuildingInventoryItem | null>(null);
+  const [buildingsList, setBuildingsList] = useState<BuildingInventoryItem[]>([]);
+
+  // GIS Measurement Tool State
+  const [gisToolMode, setGisToolMode] = useState<GisToolMode>('none');
+  const [measureCoords, setMeasureCoords] = useState<Array<[number, number]>>([]);
+  const [measureResult, setMeasureResult] = useState<string | null>(null);
+
   const [spectrumData, setSpectrumData] = useState<{
     title: string;
     pga: number;
@@ -45,9 +111,10 @@ export const App: React.FC = () => {
     pga: 1.05,
     highlightPeriod: 0.5,
   });
+
   const [currentCoords, setCurrentCoords] = useState<{ lat: number; lng: number }>({
     lat: 36.202,
-    lng: 36.160,
+    lng: 36.16,
   });
 
   const [layersVisibility, setLayersVisibility] = useState<LayerVisibility>({
@@ -58,13 +125,27 @@ export const App: React.FC = () => {
     faults: true,
     stations: true,
     liquefaction: true,
+    criticalInfrastructure: true,
   });
 
-  // Keep a reference to current GeoJSON for export
   const currentDataRef = useRef<{
     shakeMap?: GeoJSON.FeatureCollection;
     insarDpm?: GeoJSON.FeatureCollection;
   }>({});
+
+  // Global callback for opening building dossier from popup HTML button
+  useEffect(() => {
+    (window as any).openBuildingDossierById = (buildingId: string) => {
+      const match = buildingsList.find((b) => b.id === buildingId);
+      if (match) {
+        if (popupRef.current) popupRef.current.remove();
+        setSelectedBuilding(match);
+      }
+    };
+    return () => {
+      delete (window as any).openBuildingDossierById;
+    };
+  }, [buildingsList]);
 
   // Layer toggling
   const handleToggleLayer = (key: keyof LayerVisibility) => {
@@ -84,6 +165,7 @@ export const App: React.FC = () => {
       faults: enable,
       stations: enable,
       liquefaction: enable,
+      criticalInfrastructure: enable,
     };
     setLayersVisibility(updated);
     applyLayerVisibility(updated);
@@ -111,6 +193,9 @@ export const App: React.FC = () => {
     setVis('stations-circles', vis.stations);
     setVis('stations-pulse', vis.stations);
     setVis('liquefaction-fill', vis.liquefaction);
+    setVis('critical-facilities-glow', vis.criticalInfrastructure);
+    setVis('critical-facilities-circle', vis.criticalInfrastructure);
+    setVis('critical-facilities-labels', vis.criticalInfrastructure);
   };
 
   // Populate data into MapLibre
@@ -119,6 +204,7 @@ export const App: React.FC = () => {
       shakeMap: GeoJSON.FeatureCollection;
       insarDpm: GeoJSON.FeatureCollection;
       buildings: GeoJSON.FeatureCollection;
+      criticalInfrastructure: GeoJSON.FeatureCollection;
       isochrones: GeoJSON.FeatureCollection;
       faultLines: GeoJSON.FeatureCollection;
       stations: GeoJSON.FeatureCollection;
@@ -137,6 +223,7 @@ export const App: React.FC = () => {
       setSourceData('shakemap-source', data.shakeMap);
       setSourceData('insar-source', data.insarDpm);
       setSourceData('buildings-source', data.buildings);
+      setSourceData('critical-facilities-source', data.criticalInfrastructure);
       setSourceData('isochrones-source', data.isochrones);
       setSourceData('faults-source', data.faultLines);
       setSourceData('stations-source', data.stations);
@@ -158,10 +245,13 @@ export const App: React.FC = () => {
         const result = await loadScenarioData(scenario, customPga);
         setMetrics(result.metrics);
         setIsLiveApi(result.isLiveApi);
+        setBuildingsList(result.buildingList);
+
         updateMapData({
           shakeMap: result.shakeMap,
           insarDpm: result.insarDpm,
           buildings: result.buildings,
+          criticalInfrastructure: result.criticalInfrastructure,
           isochrones: result.isochrones,
           faultLines: result.faultLines,
           stations: result.stations,
@@ -195,6 +285,73 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  // Update measurement graphics whenever measureCoords or tool mode changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const src = map.getSource('measurement-source') as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
+
+    if (measureCoords.length === 0 || gisToolMode === 'none') {
+      src.setData({ type: 'FeatureCollection', features: [] });
+      setMeasureResult(null);
+      return;
+    }
+
+    const features: GeoJSON.Feature[] = [];
+
+    // Points at each click vertex
+    measureCoords.forEach((pt, idx) => {
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: pt },
+        properties: { label: `${idx + 1}` },
+      });
+    });
+
+    if (gisToolMode === 'distance') {
+      if (measureCoords.length >= 2) {
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: measureCoords },
+          properties: {},
+        });
+
+        let totalDist = 0;
+        for (let i = 0; i < measureCoords.length - 1; i++) {
+          totalDist += computeDistanceMeters(measureCoords[i], measureCoords[i + 1]);
+        }
+        if (totalDist >= 1000) {
+          setMeasureResult(`${(totalDist / 1000).toFixed(2)} km`);
+        } else {
+          setMeasureResult(`${Math.round(totalDist)} m`);
+        }
+      } else {
+        setMeasureResult('İkinci noktayı seçin...');
+      }
+    } else if (gisToolMode === 'area') {
+      if (measureCoords.length >= 3) {
+        const closed = [...measureCoords, measureCoords[0]];
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'Polygon', coordinates: [closed] },
+          properties: {},
+        });
+
+        const areaM2 = computePolygonAreaM2(measureCoords);
+        if (areaM2 >= 10000) {
+          setMeasureResult(`${(areaM2 / 10000).toFixed(2)} hektar (${Math.round(areaM2).toLocaleString('tr-TR')} m²)`);
+        } else {
+          setMeasureResult(`${Math.round(areaM2).toLocaleString('tr-TR')} m²`);
+        }
+      } else {
+        setMeasureResult(`${measureCoords.length} / 3 nokta (en az 3 köşe gerekli)`);
+      }
+    }
+
+    src.setData({ type: 'FeatureCollection', features });
+  }, [measureCoords, gisToolMode]);
+
   // Initialize MapLibre
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
@@ -203,7 +360,7 @@ export const App: React.FC = () => {
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
       style: COMPREHENSIVE_BASEMAP_STYLE,
-      center: [36.160, 36.202],
+      center: [36.16, 36.202],
       zoom: 14.2,
       pitch: 58,
       bearing: -24,
@@ -295,7 +452,7 @@ export const App: React.FC = () => {
         },
       });
 
-      // 3. ShakeMap Ground Motion Source & Layers
+      // 3. ShakeMap Ground Motion Field Points
       map.addSource('shakemap-source', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
@@ -306,17 +463,7 @@ export const App: React.FC = () => {
         type: 'circle',
         source: 'shakemap-source',
         paint: {
-          'circle-radius': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            6,
-            4,
-            9,
-            7,
-            14,
-            12,
-          ],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 4, 9, 7, 14, 12],
           'circle-color': [
             'interpolate',
             ['linear'],
@@ -338,7 +485,7 @@ export const App: React.FC = () => {
         },
       });
 
-      // 4. 3D Building Footprints (Extruded & Color-coded by EMS-98 Damage Grade)
+      // 4. 3D Building Footprints (Extruded & Street Aligned)
       map.addSource('buildings-source', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
@@ -353,18 +500,18 @@ export const App: React.FC = () => {
             'match',
             ['get', 'damage_grade'],
             'D4_Collapse',
-            '#ef4444', // Crimson Deep Red for Collapse
+            '#ef4444',
             'D3_Extensive',
-            '#f97316', // Orange for Extensive
+            '#f97316',
             'D2_Moderate',
-            '#eab308', // Amber / Yellow for Moderate
+            '#eab308',
             'D1_Slight',
-            '#10b981', // Emerald Green for Slight
-            '#38bdf8', // Default Cyan
+            '#10b981',
+            '#38bdf8',
           ],
           'fill-extrusion-height': ['get', 'height'],
           'fill-extrusion-base': 0,
-          'fill-extrusion-opacity': 0.88,
+          'fill-extrusion-opacity': 0.9,
         },
       });
 
@@ -373,7 +520,7 @@ export const App: React.FC = () => {
         if (!e.features || e.features.length === 0) return;
         const feat = e.features[0];
         const props = feat.properties as any;
-        const coordinates = (e.lngLat);
+        const coordinates = e.lngLat;
 
         const gradeClass =
           props.damage_grade === 'D4_Collapse'
@@ -411,22 +558,27 @@ export const App: React.FC = () => {
           </div>
           <div class="popup-row">
             <span>Göçme Riski:</span>
-            <span class="popup-val font-mono text-rose-400 font-bold">${((props.p_collapse_multihazard || props.p_collapse || 0) * 100).toFixed(1)}%</span>
+            <span class="popup-val font-mono text-rose-400 font-bold">${((props.p_collapse || 0) * 100).toFixed(1)}%</span>
           </div>
           <div class="popup-row">
             <span>Tahmini Can Kaybı:</span>
             <span class="popup-val font-mono text-red-500 font-bold">${props.estimated_fatalities}</span>
           </div>
+          <button
+            onclick="window.openBuildingDossierById('${props.building_id}')"
+            style="width: 100%; margin-top: 8px; padding: 6px 10px; background: #0891b2; color: #fff; font-size: 11px; font-weight: 700; border-radius: 6px; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;"
+          >
+            🔍 Detaylı Mühendislik Karnesi (TBDY-2018)
+          </button>
         `;
 
         if (popupRef.current) popupRef.current.remove();
-        popupRef.current = new Popup({ offset: 15, maxWidth: '300px' })
+        popupRef.current = new Popup({ offset: 15, maxWidth: '320px' })
           .setLngLat(coordinates)
           .setHTML(content)
           .addTo(map);
       });
 
-      // Change cursor on building hover
       map.on('mouseenter', 'buildings-3d', () => {
         map.getCanvas().style.cursor = 'pointer';
       });
@@ -434,39 +586,113 @@ export const App: React.FC = () => {
         map.getCanvas().style.cursor = '';
       });
 
-      // Click on ShakeMap points
-      map.on('click', 'shakemap-points', (e) => {
+      // 5. Critical Infrastructure Facilities & Lifelines
+      map.addSource('critical-facilities-source', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+
+      map.addLayer({
+        id: 'critical-facilities-glow',
+        type: 'circle',
+        source: 'critical-facilities-source',
+        paint: {
+          'circle-radius': 14,
+          'circle-color': [
+            'match',
+            ['get', 'badge_class'],
+            'status-online',
+            '#10b981',
+            'status-warning',
+            '#f59e0b',
+            '#ef4444',
+          ],
+          'circle-opacity': 0.35,
+          'circle-blur': 0.8,
+        },
+      });
+
+      map.addLayer({
+        id: 'critical-facilities-circle',
+        type: 'circle',
+        source: 'critical-facilities-source',
+        paint: {
+          'circle-radius': 8,
+          'circle-color': [
+            'match',
+            ['get', 'badge_class'],
+            'status-online',
+            '#10b981',
+            'status-warning',
+            '#f59e0b',
+            '#ef4444',
+          ],
+          'circle-stroke-width': 2.5,
+          'circle-stroke-color': '#ffffff',
+          'circle-opacity': 0.95,
+        },
+      });
+
+      map.addLayer({
+        id: 'critical-facilities-labels',
+        type: 'symbol',
+        source: 'critical-facilities-source',
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-size': 11,
+          'text-offset': [0, 1.4],
+          'text-anchor': 'top',
+        },
+        paint: {
+          'text-color': '#ffffff',
+          'text-halo-color': '#0f172a',
+          'text-halo-width': 2.0,
+        },
+      });
+
+      // Click on Critical Infrastructure
+      map.on('click', 'critical-facilities-circle', (e) => {
         if (!e.features || e.features.length === 0) return;
         const props = e.features[0].properties as any;
         const coords = e.lngLat;
 
         const content = `
           <div class="popup-bld-header">
-            <span class="popup-bld-id">ShakeMap Sensor</span>
-            <span class="hazard-badge badge-severe">MMI ${props.mmi}</span>
+            <span class="popup-bld-id text-cyan-300 font-bold">${props.name}</span>
+            <span class="hazard-badge ${props.badge_class}">${props.status_label}</span>
           </div>
           <div class="popup-row">
-            <span>PGA:</span>
-            <span class="popup-val font-mono">${props.pga_g} g</span>
+            <span>Tesis Tipi:</span>
+            <span class="popup-val uppercase font-semibold text-slate-200">${props.facility_type}</span>
           </div>
           <div class="popup-row">
-            <span>PGV:</span>
-            <span class="popup-val font-mono">${props.pgv_cms} cm/s</span>
+            <span>Kapasite:</span>
+            <span class="popup-val font-mono text-cyan-400 font-bold">${props.capacity}</span>
           </div>
           <div class="popup-row">
-            <span>Epicentral Dist:</span>
-            <span class="popup-val font-mono">${props.dist_km || '~'} km</span>
+            <span>Tasarım Standardı:</span>
+            <span class="popup-val">${props.seismic_design_code}</span>
+          </div>
+          <div class="popup-row">
+            <span>Sismik İzolasyon:</span>
+            <span class="popup-val ${props.has_seismic_isolation ? 'text-emerald-400 font-bold' : 'text-slate-400'}">
+              ${props.has_seismic_isolation ? 'Mevcut (Kauçuk/LRB)' : 'Yok'}
+            </span>
+          </div>
+          <div class="popup-row">
+            <span>Kesinti Riski:</span>
+            <span class="popup-val font-mono text-rose-400 font-bold">${((props.disruption_probability || 0) * 100).toFixed(0)}%</span>
           </div>
         `;
 
         if (popupRef.current) popupRef.current.remove();
-        popupRef.current = new Popup({ offset: 10 })
+        popupRef.current = new Popup({ offset: 12, maxWidth: '300px' })
           .setLngLat(coords)
           .setHTML(content)
           .addTo(map);
       });
 
-      // 5. MTA Active Fault Lines
+      // 6. MTA Active Fault Lines
       map.addSource('faults-source', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
@@ -495,43 +721,7 @@ export const App: React.FC = () => {
         },
       });
 
-      // Click on Fault Line
-      map.on('click', 'faults-line', (e) => {
-        if (!e.features || e.features.length === 0) return;
-        const props = e.features[0].properties as any;
-        const coords = e.lngLat;
-
-        const content = `
-          <div class="popup-bld-header">
-            <span class="popup-bld-id text-red-400">Tectonic Fault Trace</span>
-            <span class="hazard-badge badge-severe">${props.mechanism || 'Fault'}</span>
-          </div>
-          <div class="popup-row">
-            <span>Name:</span>
-            <span class="popup-val font-semibold text-rose-300">${props.name}</span>
-          </div>
-          <div class="popup-row">
-            <span>Slip Rate:</span>
-            <span class="popup-val font-mono">${props.slip_rate_mm_yr} mm/yr</span>
-          </div>
-          <div class="popup-row">
-            <span>Length:</span>
-            <span class="popup-val font-mono">${props.length_km} km</span>
-          </div>
-          <div class="popup-row">
-            <span>Last Major Rupture:</span>
-            <span class="popup-val text-amber-400">${props.last_rupture || 'Active'}</span>
-          </div>
-        `;
-
-        if (popupRef.current) popupRef.current.remove();
-        popupRef.current = new Popup({ offset: 10 })
-          .setLngLat(coords)
-          .setHTML(content)
-          .addTo(map);
-      });
-
-      // 6. AFAD Strong-Motion Stations
+      // 7. AFAD Strong-Motion Stations
       map.addSource('stations-source', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
@@ -561,47 +751,7 @@ export const App: React.FC = () => {
         },
       });
 
-      // Click on Strong-Motion Station
-      map.on('click', 'stations-circles', (e) => {
-        if (!e.features || e.features.length === 0) return;
-        const props = e.features[0].properties as any;
-        const coords = e.lngLat;
-
-        const content = `
-          <div class="popup-bld-header">
-            <span class="popup-bld-id text-cyan-400">AFAD Seismometer</span>
-            <span class="hazard-badge status-online">${props.code}</span>
-          </div>
-          <div class="popup-row">
-            <span>Station Name:</span>
-            <span class="popup-val font-semibold">${props.name}</span>
-          </div>
-          <div class="popup-row">
-            <span>Recorded PGA:</span>
-            <span class="popup-val font-mono text-rose-400">${props.pga_recorded_g} g</span>
-          </div>
-          <div class="popup-row">
-            <span>Recorded PGV:</span>
-            <span class="popup-val font-mono text-amber-300">${props.pgv_recorded_cms} cm/s</span>
-          </div>
-          <div class="popup-row">
-            <span>Observed MMI:</span>
-            <span class="popup-val font-mono text-purple-300">MMI ${props.mmi_observed}</span>
-          </div>
-          <div class="popup-row">
-            <span>Soil Vs30:</span>
-            <span class="popup-val font-mono">${props.vs30_ms} m/s</span>
-          </div>
-        `;
-
-        if (popupRef.current) popupRef.current.remove();
-        popupRef.current = new Popup({ offset: 10 })
-          .setLngLat(coords)
-          .setHTML(content)
-          .addTo(map);
-      });
-
-      // 7. Soil Liquefaction Susceptibility (Asi River Basin Alluvium)
+      // 8. Soil Liquefaction Susceptibility
       map.addSource('liquefaction-source', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
@@ -627,47 +777,58 @@ export const App: React.FC = () => {
         },
       });
 
-      // Click on Liquefaction Zone
-      map.on('click', 'liquefaction-fill', (e) => {
-        if (!e.features || e.features.length === 0) return;
-        const props = e.features[0].properties as any;
-        const coords = e.lngLat;
+      // 9. GIS Measurement Graphics Source & Layers
+      map.addSource('measurement-source', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
 
-        const badgeClass =
-          props.hazard_class === 'Very High'
-            ? 'badge-catastrophic'
-            : props.hazard_class === 'High'
-            ? 'badge-severe'
-            : 'badge-warning';
+      map.addLayer({
+        id: 'measurement-fill',
+        type: 'fill',
+        source: 'measurement-source',
+        filter: ['==', '$type', 'Polygon'],
+        paint: {
+          'fill-color': 'rgba(6, 182, 212, 0.25)',
+          'fill-outline-color': '#06b6d4',
+        },
+      });
 
-        const content = `
-          <div class="popup-bld-header">
-            <span class="popup-bld-id text-teal-400">Soil Liquefaction</span>
-            <span class="hazard-badge ${badgeClass}">${props.hazard_class}</span>
-          </div>
-          <div class="popup-row">
-            <span>Zone:</span>
-            <span class="popup-val text-gray-300">${props.zone || 'Floodplain'}</span>
-          </div>
-          <div class="popup-row">
-            <span>Liquefaction Index (LPI):</span>
-            <span class="popup-val font-mono text-rose-400 font-bold">${props.lpi}</span>
-          </div>
-          <div class="popup-row">
-            <span>Est. Lateral Spread:</span>
-            <span class="popup-val font-mono text-amber-300 font-bold">${props.lateral_spread_m || 0} m</span>
-          </div>
-          <div class="popup-row">
-            <span>Groundwater Depth:</span>
-            <span class="popup-val font-mono">${props.gw_depth_m || '~1.5'} m</span>
-          </div>
-        `;
+      map.addLayer({
+        id: 'measurement-line',
+        type: 'line',
+        source: 'measurement-source',
+        filter: ['==', '$type', 'LineString'],
+        paint: {
+          'line-color': '#06b6d4',
+          'line-width': 3,
+          'line-dasharray': [2, 1],
+        },
+      });
 
-        if (popupRef.current) popupRef.current.remove();
-        popupRef.current = new Popup({ offset: 10 })
-          .setLngLat(coords)
-          .setHTML(content)
-          .addTo(map);
+      map.addLayer({
+        id: 'measurement-points',
+        type: 'circle',
+        source: 'measurement-source',
+        filter: ['==', '$type', 'Point'],
+        paint: {
+          'circle-radius': 5,
+          'circle-color': '#ffffff',
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#06b6d4',
+        },
+      });
+
+      // Map Click Handler for Measurement
+      map.on('click', (e) => {
+        // If GIS tool is active, capture point for measurement
+        setGisToolMode((currMode) => {
+          if (currMode === 'distance' || currMode === 'area') {
+            const newPt: [number, number] = [e.lngLat.lng, e.lngLat.lat];
+            setMeasureCoords((prev) => [...prev, newPt]);
+          }
+          return currMode;
+        });
       });
 
       // Load initial scenario data
@@ -689,11 +850,10 @@ export const App: React.FC = () => {
     setActiveScenario(target);
     runScenario(target);
 
-    // Pan camera smoothly based on scenario focus
     if (mapRef.current) {
       if (id === 'pazarcik') {
         mapRef.current.flyTo({
-          center: [36.160, 36.202],
+          center: [36.16, 36.202],
           zoom: 13.8,
           pitch: 55,
           bearing: -15,
@@ -707,6 +867,14 @@ export const App: React.FC = () => {
           bearing: 10,
           speed: 1.2,
         });
+      } else if (id === 'defne') {
+        mapRef.current.flyTo({
+          center: [36.13, 36.12],
+          zoom: 14.0,
+          pitch: 55,
+          bearing: -5,
+          speed: 1.2,
+        });
       }
     }
   };
@@ -715,14 +883,14 @@ export const App: React.FC = () => {
   const handleRunCustomSimulation = (params: CustomSimulationParams) => {
     const customScenario: EarthquakeScenario = {
       id: 'custom',
-      name: `Custom Simulation (Mw ${params.magnitude.toFixed(1)})`,
-      shortName: `Custom Mw ${params.magnitude.toFixed(1)}`,
+      name: `Özel Simülasyon (Mw ${params.magnitude.toFixed(1)})`,
+      shortName: `Özel Mw ${params.magnitude.toFixed(1)}`,
       magnitude: params.magnitude,
       depthKm: params.depthKm,
       epicenter: [params.epicenterLon, params.epicenterLat],
       faultMechanism: params.faultMechanism,
-      description: `User-defined scenario with depth ${params.depthKm}km, Vs30 ${params.vs30}m/s.`,
-      dateStr: 'Custom Run',
+      description: `Kullanıcı tanımlı senaryo (Derinlik ${params.depthKm}km, Vs30 ${params.vs30}m/s).`,
+      dateStr: 'Özel Simülasyon',
     };
     setActiveScenario(customScenario);
     runScenario(customScenario);
@@ -738,14 +906,28 @@ export const App: React.FC = () => {
     }
   };
 
+  // Fly to building when clicked in Inventory Drawer
+  const handleSelectBuildingFromInventory = (bld: BuildingInventoryItem) => {
+    if (mapRef.current) {
+      mapRef.current.flyTo({
+        center: bld.coordinates,
+        zoom: 16.5,
+        pitch: 65,
+        bearing: 33,
+        speed: 1.4,
+      });
+    }
+    setSelectedBuilding(bld);
+  };
+
   // Camera presets
   const handleCameraPreset = (preset: 'antakya-3d' | 'regional' | 'hospital') => {
     if (!mapRef.current) return;
     if (preset === 'antakya-3d') {
       mapRef.current.flyTo({
-        center: [36.160, 36.202],
-        zoom: 14.2,
-        pitch: 60,
+        center: [36.16, 36.202],
+        zoom: 14.5,
+        pitch: 62,
         bearing: -25,
         speed: 1.4,
       });
@@ -759,8 +941,8 @@ export const App: React.FC = () => {
       });
     } else if (preset === 'hospital') {
       mapRef.current.flyTo({
-        center: [36.162, 36.204],
-        zoom: 15.2,
+        center: [36.1428, 36.2165],
+        zoom: 15.6,
         pitch: 50,
         bearing: 40,
         speed: 1.4,
@@ -771,7 +953,7 @@ export const App: React.FC = () => {
   const handleExportGeoJSON = () => {
     const data = currentDataRef.current.shakeMap;
     if (!data || !data.features || data.features.length === 0) {
-      alert('No ShakeMap data available to export yet.');
+      alert('Dışa aktarılacak ShakeMap verisi bulunamadı.');
       return;
     }
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/geo+json' });
@@ -790,6 +972,13 @@ export const App: React.FC = () => {
         currentCoordinates={currentCoords}
         isLiveApi={isLiveApi}
         activeScenarioName={activeScenario.name}
+        onOpenInventory={() => setIsInventoryDrawerOpen(true)}
+        onOpenReport={() => setIsReportModalOpen(true)}
+        onToggleGisTools={() => {
+          setGisToolMode((curr) => (curr === 'none' ? 'distance' : 'none'));
+          setMeasureCoords([]);
+        }}
+        isGisToolsActive={gisToolMode !== 'none'}
       />
 
       {/* 2. Top-Center Live Metrics Panel */}
@@ -812,10 +1001,22 @@ export const App: React.FC = () => {
         />
       </aside>
 
-      {/* 4. Floating Right Panel: Basemap Switcher & Legend */}
+      {/* 4. Floating Right Panel: Basemap Switcher & Legend & GIS Toolbox */}
       <aside className="gis-floating-right">
         <BasemapSwitcher currentMode={basemapMode} onModeChange={handleBasemapChange} />
         <Legend visibility={layersVisibility} />
+        {gisToolMode !== 'none' && (
+          <GisToolbox
+            activeTool={gisToolMode}
+            onSelectTool={(tool) => {
+              setGisToolMode(tool);
+              setMeasureCoords([]);
+            }}
+            measurementResult={measureResult}
+            onClear={() => setMeasureCoords([])}
+            onOpenTransectModal={() => setIsTransectModalOpen(true)}
+          />
+        )}
       </aside>
 
       {/* 5. Camera View Presets */}
@@ -823,7 +1024,7 @@ export const App: React.FC = () => {
         <button
           className="cam-btn"
           onClick={() => handleCameraPreset('antakya-3d')}
-          title="Tilt camera for 3D building perspective"
+          title="Antakya 3D kentsel görünümü"
         >
           <Building size={14} className="text-cyan-400" />
           <span>Antakya 3D</span>
@@ -831,41 +1032,49 @@ export const App: React.FC = () => {
         <button
           className="cam-btn"
           onClick={() => handleCameraPreset('regional')}
-          title="Zoom out to regional ShakeMap"
+          title="Bölgesel Doğu Anadolu Fayı ShakeMap görünümü"
         >
           <Activity size={14} className="text-amber-400" />
-          <span>Regional ShakeMap</span>
+          <span>Bölgesel Harita</span>
         </button>
         <button
           className="cam-btn"
           onClick={() => handleCameraPreset('hospital')}
-          title="Focus on emergency hospital dispatch"
+          title="Acil Sahra Hastanesi ve İtfaiye Merkezi Odaklanması"
         >
           <Compass size={14} className="text-purple-400" />
-          <span>Response Hub</span>
+          <span>Sahra Hastanesi</span>
         </button>
         <button
           className="cam-btn"
           onClick={() => {
             setSpectrumData({
-              title: 'Antakya Central Basin',
+              title: 'Antakya Asi Havzası',
               pga: metrics?.maxPga ?? 1.05,
               highlightPeriod: 0.5,
             });
             setIsSpectrumModalOpen(true);
           }}
-          title="Inspect Response Spectrum Sa(T) vs TBDY-2018"
+          title="TBDY-2018 Tepki Spektrumu Sa(T)"
         >
           <TrendingUp size={14} className="text-rose-400" />
-          <span>Response Spectrum</span>
+          <span>TBDY-2018 Spektrum</span>
+        </button>
+        <button
+          className="cam-btn"
+          onClick={() => setIsTransectModalOpen(true)}
+          title="Antakya Havzası Jeolojik ve Topoğrafik Arazi Kesiti"
+        >
+          <Activity size={14} className="text-cyan-400" />
+          <span>Zemin Kesiti</span>
         </button>
         <button
           className="cam-btn"
           onClick={handleExportGeoJSON}
-          title="Download calibrated ShakeMap GeoJSON"
+          title="Kalibre Edilmiş ShakeMap GeoJSON İndir"
         >
           <Download size={14} className="text-emerald-400" />
-          <span>Export GeoJSON</span>
+          <span>GeoJSON İndir</span>
         </button>
       </div>
 
@@ -885,7 +1094,35 @@ export const App: React.FC = () => {
         highlightPeriod={spectrumData.highlightPeriod}
       />
 
-      {/* 8. Interactive MapLibre WebGL Viewport */}
+      {/* 8. Building Dossier Modal (TBDY-2018 Engineering Report) */}
+      <BuildingDossierModal
+        building={selectedBuilding}
+        onClose={() => setSelectedBuilding(null)}
+      />
+
+      {/* 9. Municipal & AFAD Executive Disaster Report Modal */}
+      {isReportModalOpen && (
+        <ExecutiveReportModal
+          pgaG={metrics?.maxPga ?? 1.05}
+          scenarioName={activeScenario.name}
+          onClose={() => setIsReportModalOpen(false)}
+        />
+      )}
+
+      {/* 10. Building Inventory & Search/Filter Drawer */}
+      <BuildingInventoryDrawer
+        isOpen={isInventoryDrawerOpen}
+        onClose={() => setIsInventoryDrawerOpen(false)}
+        buildings={buildingsList}
+        onSelectBuilding={handleSelectBuildingFromInventory}
+      />
+
+      {/* 11. Topographic & Geotechnical Transect Modal */}
+      {isTransectModalOpen && (
+        <TransectProfileModal onClose={() => setIsTransectModalOpen(false)} />
+      )}
+
+      {/* 12. Interactive MapLibre WebGL Viewport */}
       <div ref={mapContainerRef} className="map-viewport" />
     </div>
   );

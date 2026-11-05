@@ -609,3 +609,84 @@ async def get_liquefaction_zones(
     from zemin.liquefaction import generate_asi_basin_liquefaction_geojson
 
     return generate_asi_basin_liquefaction_geojson(pga_g=pga_g, magnitude=magnitude)
+
+
+# =========================================================================
+# Enterprise Endpoints: TBDY-2018 Spectrum, Critical Infrastructure, Executive Report
+# =========================================================================
+
+
+class TbdySpectrumRequest(BaseModel):
+    ss: float = Field(
+        default=1.50, ge=0.0, le=4.0, description="Short-period map spectral acceleration Ss"
+    )
+    s1: float = Field(
+        default=0.45, ge=0.0, le=2.0, description="1.0s map spectral acceleration S1"
+    )
+    site_class: Literal["ZA", "ZB", "ZC", "ZD", "ZE"] = "ZD"
+    r_factor: float = Field(
+        default=7.0, ge=1.0, le=10.0, description="Structural behavior factor R"
+    )
+    i_factor: float = Field(
+        default=1.0, ge=1.0, le=1.5, description="Building importance factor I"
+    )
+    building_height_m: float = Field(
+        default=24.0, ge=2.0, le=200.0, description="Building height in meters"
+    )
+    structural_system: str = Field(
+        default="rc_frame", description="rc_frame, steel_frame, masonry, etc."
+    )
+
+
+@app.post("/api/v1/spectrum/tbdy2018")
+async def calculate_spectrum_endpoint(req: TbdySpectrumRequest) -> dict[str, Any]:
+    """Calculate TBDY-2018 Chapter 2 design spectrum, site coefficients and demand."""
+    from zemin.spectrum import calculate_tbdy2018_spectrum
+
+    res = calculate_tbdy2018_spectrum(
+        ss=req.ss,
+        s1=req.s1,
+        site_class=req.site_class,
+        r_factor=req.r_factor,
+        i_factor=req.i_factor,
+        building_height_m=req.building_height_m,
+        structural_system=req.structural_system,
+    )
+    return res.model_dump()
+
+
+@app.get("/api/v1/infrastructure/critical")
+@app.get("/collections/critical-infrastructure/items")
+async def get_critical_infrastructure_endpoint(
+    current_pga_g: float = Query(default=1.05, ge=0.0, le=3.0)
+) -> dict[str, Any]:
+    """Return critical hospitals, fire stations, bridges and shelters with status."""
+    from zemin.infrastructure import get_critical_infrastructure_geojson
+
+    return get_critical_infrastructure_geojson(current_pga_g=current_pga_g)
+
+
+class ExecutiveReportRequest(BaseModel):
+    pga_g: float = Field(default=1.05, ge=0.05, le=3.0)
+    scenario_name: str = Field(default="6 Şubat 2023 Pazarcık Depremi (Mw 7.8)")
+
+
+@app.post("/api/v1/report/executive-summary")
+async def generate_executive_report_endpoint(req: ExecutiveReportRequest) -> dict[str, Any]:
+    """Generate comprehensive disaster loss, debris, shelter and SAR priority report."""
+    from zemin.executive_report import generate_executive_disaster_report
+
+    report = generate_executive_disaster_report(
+        pga_g=req.pga_g,
+        scenario_name=req.scenario_name,
+    )
+    return report.model_dump()
+
+
+@app.get("/api/v1/scenarios/catalog")
+async def get_scenarios_catalog_endpoint() -> list[dict[str, Any]]:
+    """Return catalog of historical and benchmark earthquake scenarios."""
+    from zemin.scenarios import SCENARIO_CATALOG
+
+    return [s.model_dump() for s in SCENARIO_CATALOG]
+

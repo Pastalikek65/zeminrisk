@@ -1031,3 +1031,43 @@ body, html {
     width: 280px;
   }
 }
+
+/* ========================================================
+   Print & Official Dossier Export Styling
+   ======================================================== */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .gis-header,
+  .gis-floating-left,
+  .gis-floating-right,
+  .camera-controls,
+  .metrics-panel,
+  .map-viewport,
+  .maplibregl-control-container {
+    display: none !important;
+  }
+  .modal-overlay {
+    position: static !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+  }
+  .modal-container {
+    max-width: 100% !important;
+    max-height: 100% !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .modal-container * {
+    color: #111827 !important;
+    border-color: #d1d5db !important;
+  }
+  .modal-container svg text {
+    fill: #111827 !important;
+  }
+}

@@ -1,40 +1,70 @@
-import { EarthquakeScenario, HazardMetrics, CustomSimulationParams } from '../types';
+import {
+  EarthquakeScenario,
+  HazardMetrics,
+  CustomSimulationParams,
+  BuildingInventoryItem,
+  CriticalFacility,
+  ExecutiveReportData,
+  Tbdy2018SpectrumResponse,
+} from '../types';
 
 const API_BASE_URL = 'http://localhost:8001';
 
 export const PRESET_SCENARIOS: EarthquakeScenario[] = [
   {
     id: 'pazarcik',
-    name: '6 Feb 2023 Pazarcık (Mw 7.8)',
+    name: '6 Şubat 2023 Pazarcık Depremi (Mw 7.8)',
     shortName: 'Pazarcık Mw 7.8',
     magnitude: 7.8,
     depthKm: 8.6,
     epicenter: [37.043, 37.288], // [lon, lat]
     faultMechanism: 'strike-slip',
-    description: 'Mainshock on East Anatolian Fault Zone, producing extreme near-fault velocity pulses and widespread collapse across Hatay/Antakya.',
-    dateStr: '2023-02-06 01:17:34 UTC',
+    description: 'Doğu Anadolu Fay Zonu sol-yanal ana kırılması; Antakya Asi havzasında aşırı ivme darbeleri, zemin büyütmesi ve yaygın göçme.',
+    dateStr: '06.02.2023 04:17 UTC+3',
   },
   {
     id: 'elbistan',
-    name: '6 Feb 2023 Elbistan (Mw 7.6)',
+    name: '6 Şubat 2023 Elbistan Depremi (Mw 7.6)',
     shortName: 'Elbistan Mw 7.6',
     magnitude: 7.6,
     depthKm: 7.0,
     epicenter: [37.203, 38.089], // [lon, lat]
     faultMechanism: 'strike-slip',
-    description: 'Triggered rupture on Çardak Fault 9 hours later, compounding progressive structural failure in damaged infrastructure.',
-    dateStr: '2023-02-06 10:24:49 UTC',
+    description: '9 saat sonra Çardak fayı üzerinde tetiklenen ikinci büyük ana şok; süper-kesme yırtılma hızı ve hasarlı yapılarda nihai çöküş.',
+    dateStr: '06.02.2023 13:24 UTC+3',
+  },
+  {
+    id: 'defne',
+    name: '20 Şubat 2023 Defne / Hatay Depremi (Mw 6.4)',
+    shortName: 'Defne Mw 6.4',
+    magnitude: 6.4,
+    depthKm: 16.0,
+    epicenter: [36.126, 36.084],
+    faultMechanism: 'strike-slip',
+    description: 'Hatay merkezinin doğrudan altındaki sığ odaklı deprem; Antakya grabeni güney sınır fayında gerçekleşen doğrudan darbe.',
+    dateStr: '20.02.2023 20:04 UTC+3',
+  },
+  {
+    id: 'marmara',
+    name: 'Beklenen Büyük Marmara Depremi (Mw 7.5)',
+    shortName: 'Marmara Mw 7.5',
+    magnitude: 7.5,
+    depthKm: 10.0,
+    epicenter: [28.320, 40.850],
+    faultMechanism: 'strike-slip',
+    description: 'Kuzey Anadolu Fayı Kumburgaz sismik boşluğu kırılma modeli simülasyonu; kıyı ve havza sıvılaşma analizi.',
+    dateStr: 'Tasarım / Gelecek Senaryosu',
   },
   {
     id: 'custom',
-    name: 'Custom Digital Twin Simulation',
-    shortName: 'Custom Scenario',
+    name: 'Özel Dijital İkiz Simülasyonu',
+    shortName: 'Özel Simülasyon',
     magnitude: 7.2,
     depthKm: 10.0,
-    epicenter: [36.160, 36.202], // centered on Antakya
+    epicenter: [36.160, 36.202],
     faultMechanism: 'strike-slip',
-    description: 'User-calibrated seismic scenario to test local soil amplification, building stock fragility, and emergency response.',
-    dateStr: 'Real-time Simulation',
+    description: 'Kullanıcı tanımlı sismik parametreler ile Antakya zemin büyütmesi, yapı kırılganlığı ve tahliye koridor testi.',
+    dateStr: 'Gerçek Zamanlı Simülasyon',
   },
 ];
 
@@ -325,6 +355,7 @@ export async function getBuildingDamageData(pgaInputG: number): Promise<{
   total: number;
   collapsed: number;
   fatalities: number;
+  buildingList: BuildingInventoryItem[];
 }> {
   try {
     const res = await fetch(`${API_BASE_URL}/api/v1/damage/sample-antakya`, {
@@ -346,11 +377,40 @@ export async function getBuildingDamageData(pgaInputG: number): Promise<{
             f.properties.floors = floors;
           }
         });
+
+        const bldList: BuildingInventoryItem[] = data.geojson.features.map((f: any) => {
+          const p = f.properties;
+          const coords: [number, number] = f.geometry?.type === 'Polygon'
+            ? f.geometry.coordinates[0][0]
+            : [36.16, 36.202];
+          return {
+            id: p.building_id || 'BLD_0001',
+            name: p.building_name || 'Antakya Konut Yapısı',
+            typology: p.typology || 'RC_FRAME',
+            typology_label: p.typology_label || 'Betonarme Çerçeve',
+            floors: p.floors || 5,
+            height: p.height || 16,
+            occupancy: p.occupancy || 20,
+            pga_g: p.pga_g || pgaInputG,
+            p_collapse: p.p_collapse || 0.15,
+            p_extensive: p.p_extensive || 0.35,
+            estimated_fatalities: p.estimated_fatalities || 0,
+            damage_grade: p.damage_grade || 'D2_Moderate',
+            failure_mode: p.failure_mode || 'Kısmi Taşıyıcı Hasarı',
+            coordinates: coords,
+            soil_class: p.soil_class || 'ZD',
+            year_built: p.year_built || 1999,
+            has_soft_story: Boolean(p.has_soft_story),
+            has_short_column: Boolean(p.has_short_column),
+          };
+        });
+
         return {
           geojson: data.geojson,
           total: data.summary.total_buildings,
           collapsed: data.summary.collapsed_buildings,
           fatalities: data.summary.estimated_fatalities,
+          buildingList: bldList,
         };
       }
     }
@@ -478,15 +538,23 @@ export async function getBuildingDamageData(pgaInputG: number): Promise<{
     const buildingFatalities = damageGrade === 'D4_Collapse' ? Math.round(occupants * 0.22 * 10) / 10 : 0;
     fatalities += buildingFatalities;
     const bldName = realNames[i % realNames.length];
+    const bldId = `BLD_${String(i + 1).padStart(4, '0')}`;
+    const soilClass = (i % 3 === 0) ? 'ZD' : (i % 3 === 1 ? 'ZE' : 'ZC');
+    const yearBuilt = 1982 + ((i * 11) % 40);
+    const hasSoftStory = (i % 3 === 0);
+    const hasShortColumn = (i % 4 === 0);
+    const failureDesc = damageGrade === 'D4_Collapse'
+      ? 'Ağır Hasar / Göçme (Yumuşak Kat & Zemin Batması)'
+      : (damageGrade === 'D3_Extensive' ? 'Kısmi Taşıyıcı Hasarı' : 'Operasyonel / Hafif Hasar');
 
-    features.push({
+    const feature: GeoJSON.Feature = {
       type: 'Feature',
       geometry: {
         type: 'Polygon',
         coordinates: [rotatedPoly],
       },
       properties: {
-        building_id: `BLD_${String(i + 1).padStart(4, '0')}`,
+        building_id: bldId,
         building_name: bldName,
         typology: typo.type,
         typology_label: typo.label,
@@ -497,10 +565,42 @@ export async function getBuildingDamageData(pgaInputG: number): Promise<{
         p_collapse: parseFloat(clampedPCollapse.toFixed(3)),
         damage_grade: damageGrade,
         estimated_fatalities: buildingFatalities,
-        failure_mode: damageGrade === 'D4_Collapse' ? 'Ağır Hasar / Göçme (Yumuşak Kat & Zemin Batması)' : (damageGrade === 'D3_Extensive' ? 'Kısmi Taşıyıcı Hasarı' : 'Operasyonel / Hafif Hasar'),
+        failure_mode: failureDesc,
+        centroid_lon: cLon,
+        centroid_lat: cLat,
+        soil_class: soilClass,
+        year_built: yearBuilt,
+        has_soft_story: hasSoftStory,
+        has_short_column: hasShortColumn,
       },
-    });
+    };
+
+    features.push(feature);
   }
+
+  const buildingList = features.map((f) => {
+    const p = f.properties as any;
+    return {
+      id: p.building_id,
+      name: p.building_name,
+      typology: p.typology,
+      typology_label: p.typology_label,
+      floors: p.floors,
+      height: p.height,
+      occupancy: p.occupancy,
+      pga_g: p.pga_g,
+      p_collapse: p.p_collapse,
+      p_extensive: parseFloat((p.p_collapse * 1.35).toFixed(3)),
+      estimated_fatalities: p.estimated_fatalities,
+      damage_grade: p.damage_grade,
+      failure_mode: p.failure_mode,
+      coordinates: [p.centroid_lon, p.centroid_lat] as [number, number],
+      soil_class: p.soil_class,
+      year_built: p.year_built,
+      has_soft_story: p.has_soft_story,
+      has_short_column: p.has_short_column,
+    };
+  });
 
   return {
     geojson: {
@@ -510,6 +610,7 @@ export async function getBuildingDamageData(pgaInputG: number): Promise<{
     total,
     collapsed,
     fatalities: Math.round(fatalities),
+    buildingList,
   };
 }
 
@@ -835,6 +936,240 @@ export async function getLiquefactionData(pgaG: number = 1.05): Promise<GeoJSON.
 }
 
 // -------------------------------------------------------------
+// Critical Infrastructure and Emergency Lifelines
+// -------------------------------------------------------------
+
+export async function getCriticalInfrastructureData(pgaG: number = 1.05): Promise<GeoJSON.FeatureCollection> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/infrastructure/critical?current_pga_g=${pgaG}`);
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+
+  // Fallback critical facilities
+  const rawFacilities: Array<{
+    id: string;
+    name: string;
+    type: 'hospital' | 'fire_station' | 'bridge' | 'shelter' | 'crisis_center';
+    lat: number;
+    lon: number;
+    capacity: number;
+    code: string;
+    isolated: boolean;
+    thresh: number;
+  }> = [
+    { id: 'FAC-HOSP-01', name: 'Hatay Eğitim ve Araştırma Sahra Hastanesi', type: 'hospital', lat: 36.2165, lon: 36.1428, capacity: 450, code: '2018-TBDY', isolated: true, thresh: 1.20 },
+    { id: 'FAC-HOSP-02', name: 'Mustafa Kemal Ünv. Sağlık ve Uygulama Hastanesi', type: 'hospital', lat: 36.3260, lon: 36.1950, capacity: 600, code: '2007-DBYBHY', isolated: false, thresh: 0.75 },
+    { id: 'FAC-HOSP-03', name: 'Antakya Devlet Hastanesi Tarihi Merkez', type: 'hospital', lat: 36.2080, lon: 36.1610, capacity: 120, code: 'Pre-1999', isolated: false, thresh: 0.40 },
+    { id: 'FAC-FIRE-01', name: 'Hatay İtfaiye Daire Başkanlığı Ana İstasyon', type: 'fire_station', lat: 36.2120, lon: 36.1520, capacity: 18, code: '2007-DBYBHY', isolated: false, thresh: 0.80 },
+    { id: 'FAC-CRISIS-01', name: 'AFAD Hatay İl Afet ve Acil Durum Merkezi', type: 'crisis_center', lat: 36.2250, lon: 36.1680, capacity: 200, code: '2018-TBDY', isolated: true, thresh: 1.40 },
+    { id: 'FAC-BRG-01', name: 'Asi Nehri Cumhuriyet Ana Ulaşım Köprüsü', type: 'bridge', lat: 36.2045, lon: 36.1592, capacity: 4, code: '2007-DBYBHY', isolated: false, thresh: 0.70 },
+    { id: 'FAC-BRG-02', name: 'Tarihi Antakya Taş Köprü Aksı', type: 'bridge', lat: 36.2020, lon: 36.1605, capacity: 2, code: 'Pre-1999', isolated: false, thresh: 0.45 },
+    { id: 'FAC-SHELTER-01', name: 'Atatürk Parkı Acil Sahra Toplanma Alanı', type: 'shelter', lat: 36.2005, lon: 36.1550, capacity: 8500, code: 'Açık Alan', isolated: false, thresh: 2.50 },
+    { id: 'FAC-SHELTER-02', name: 'Antakya Fuar Alanı Konteyner Kenti', type: 'shelter', lat: 36.2280, lon: 36.1620, capacity: 14000, code: 'Konteyner Kenti', isolated: false, thresh: 2.20 },
+  ];
+
+  const features: GeoJSON.Feature[] = rawFacilities.map((f) => {
+    const ratio = pgaG / f.thresh;
+    let statusLabel = 'Operasyonel';
+    let badgeClass = 'status-online';
+    let prob = parseFloat((ratio * 0.2).toFixed(2));
+    if (ratio >= 1.15) {
+      statusLabel = 'Kritik Hasar / Devre Dışı';
+      badgeClass = 'status-critical';
+      prob = parseFloat(Math.min(0.99, 0.85 + (ratio - 1.15) * 0.4).toFixed(2));
+    } else if (ratio >= 0.70) {
+      statusLabel = 'Kısmi Hasarlı / Kesintili';
+      badgeClass = 'status-warning';
+      prob = parseFloat(Math.min(0.85, 0.2 + (ratio - 0.70) * 1.5).toFixed(2));
+    }
+
+    return {
+      type: 'Feature',
+      id: f.id,
+      geometry: {
+        type: 'Point',
+        coordinates: [f.lon, f.lat],
+      },
+      properties: {
+        facility_id: f.id,
+        name: f.name,
+        facility_type: f.type,
+        capacity: f.capacity,
+        seismic_design_code: f.code,
+        has_seismic_isolation: f.isolated,
+        pga_damage_threshold_g: f.thresh,
+        current_pga_g: pgaG,
+        status_label: statusLabel,
+        badge_class: badgeClass,
+        disruption_probability: prob,
+      },
+    };
+  });
+
+  return {
+    type: 'FeatureCollection',
+    features,
+  };
+}
+
+// -------------------------------------------------------------
+// TBDY-2018 Spectrum & Executive Municipal Report API
+// -------------------------------------------------------------
+
+export async function fetchTbdySpectrum(params: {
+  ss?: number;
+  s1?: number;
+  site_class?: string;
+  r_factor?: number;
+  i_factor?: number;
+  building_height_m?: number;
+  structural_system?: string;
+}): Promise<Tbdy2018SpectrumResponse> {
+  const payload = {
+    ss: params.ss ?? 1.50,
+    s1: params.s1 ?? 0.45,
+    site_class: params.site_class ?? 'ZD',
+    r_factor: params.r_factor ?? 7.0,
+    i_factor: params.i_factor ?? 1.0,
+    building_height_m: params.building_height_m ?? 24.0,
+    structural_system: params.structural_system ?? 'rc_frame',
+  };
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/spectrum/tbdy2018`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+
+  // Fallback client calculation if backend is unreachable
+  const sds = payload.ss * (payload.site_class === 'ZD' ? 1.25 : 1.0);
+  const sd1 = payload.s1 * (payload.site_class === 'ZD' ? 1.85 : 1.4);
+  const ta = 0.2 * (sd1 / sds);
+  const tb = sd1 / sds;
+  const t1 = 0.075 * Math.pow(payload.building_height_m, 0.75);
+
+  const points = [];
+  for (let t = 0; t <= 3.5; t += 0.05) {
+    let sa_e = sds;
+    if (t < ta) sa_e = (0.4 + 0.6 * (t / ta)) * sds;
+    else if (t > tb) sa_e = sd1 / t;
+    const ra = t > tb ? payload.r_factor : 1.0 + (payload.r_factor - 1) * (t / tb);
+    points.push({ period_sec: parseFloat(t.toFixed(2)), sa_e: parseFloat(sa_e.toFixed(3)), sa_r: parseFloat((sa_e / ra).toFixed(3)) });
+  }
+
+  return {
+    ss: payload.ss,
+    s1: payload.s1,
+    site_class: payload.site_class,
+    fs: 1.25,
+    f1: 1.85,
+    sds: parseFloat(sds.toFixed(3)),
+    sd1: parseFloat(sd1.toFixed(3)),
+    ta: parseFloat(ta.toFixed(3)),
+    tb: parseFloat(tb.toFixed(3)),
+    tl: 6.0,
+    r_factor: payload.r_factor,
+    i_factor: payload.i_factor,
+    building_period: parseFloat(t1.toFixed(3)),
+    sa_elastic_demand: parseFloat((t1 <= tb ? sds : sd1 / t1).toFixed(3)),
+    sa_reduced_design: parseFloat(((t1 <= tb ? sds : sd1 / t1) / payload.r_factor).toFixed(3)),
+    base_shear_ratio: parseFloat(Math.max(0.04 * sds, (t1 <= tb ? sds : sd1 / t1) / payload.r_factor).toFixed(3)),
+    points,
+  };
+}
+
+export async function fetchExecutiveReport(
+  pgaG: number = 1.05,
+  scenarioName: string = '6 Şubat 2023 Pazarcık Depremi (Mw 7.8)'
+): Promise<ExecutiveReportData> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/report/executive-summary`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pga_g: pgaG, scenario_name: scenarioName }),
+    });
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+
+  // Fallback client-side report
+  return {
+    report_title: 'T.C. AFAD & HATAY BÜYÜKŞEHİR BELEDİYESİ AFET HASAR TESPİT RAPORU',
+    scenario_name: scenarioName,
+    generation_timestamp: new Date().toLocaleString('tr-TR'),
+    total_buildings_analyzed: 120,
+    damage_distribution: {
+      D0_None: 15,
+      D1_Slight: 35,
+      D2_Moderate: 28,
+      D3_Extensive: 22,
+      D4_Collapse: 20,
+    },
+    collapse_rate_percent: 16.7,
+    total_population_affected: 2840,
+    estimated_fatalities: 184,
+    estimated_severe_injuries: 644,
+    estimated_displaced_persons: 1240,
+    required_tents_containers: 295,
+    debris_volume_m3: 184000,
+    debris_weight_tons: 294400,
+    road_blockage_km: 2.15,
+    critical_facilities_summary: {
+      total: 9,
+      breakdown: { operational: 4, warning: 3, critical: 2 },
+    },
+    sar_priority_zones: [
+      {
+        zone_id: 'SAR-ZONE-01',
+        name: 'Asi Nehri Batı Yakası (Cebrail & Odabaşı Aksı)',
+        center: [36.155, 36.21],
+        urgency_level: 'ACİL - SEVİYE 1 (KRİTİK)',
+        collapsed_buildings: 11,
+        estimated_trapped: 330,
+        heavy_machinery_required: 32,
+        recommended_action: 'Akustik dinleme, termal kamera ile canlı arama ve hidrolik kesici konuşlandırması.',
+      },
+      {
+        zone_id: 'SAR-ZONE-02',
+        name: 'Tarihi Antakya & Habib-i Neccar Yamaçları',
+        center: [36.164, 36.2],
+        urgency_level: 'ACİL - SEVİYE 1 (KRİTİK)',
+        collapsed_buildings: 6,
+        estimated_trapped: 165,
+        heavy_machinery_required: 18,
+        recommended_action: 'Dar sokaklar nedeniyle hafif arama kurtarma timleri ve mini ekskavatör sevki.',
+      },
+      {
+        zone_id: 'SAR-ZONE-03',
+        name: 'Sümerler & Armutlu Güneydoğu Bölgesi',
+        center: [36.151, 36.192],
+        urgency_level: 'YÜKSEK - SEVİYE 2',
+        collapsed_buildings: 3,
+        estimated_trapped: 85,
+        heavy_machinery_required: 12,
+        recommended_action: 'Gaz kaçağı kontrolü, ikincil yangın önleme ve çadır kente tahliye koridoru açma.',
+      },
+    ],
+    direct_economic_loss_try: 845000000,
+    direct_economic_loss_usd: 24700000,
+  };
+}
+
+// -------------------------------------------------------------
 // Combined Scenario Hazard Evaluation
 // -------------------------------------------------------------
 
@@ -842,6 +1177,8 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
   shakeMap: GeoJSON.FeatureCollection;
   insarDpm: GeoJSON.FeatureCollection;
   buildings: GeoJSON.FeatureCollection;
+  buildingList: BuildingInventoryItem[];
+  criticalInfrastructure: GeoJSON.FeatureCollection;
   isochrones: GeoJSON.FeatureCollection;
   faultLines: GeoJSON.FeatureCollection;
   stations: GeoJSON.FeatureCollection;
@@ -857,7 +1194,6 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
   // Derive local PGA in Antakya [36.160, 36.202]
   let localPga = customPga;
   if (localPga === undefined) {
-    // Sample directly from simulated ShakeMap points nearest to Antakya
     let nearestDistSq = Infinity;
     let sampledPga: number | undefined;
     if (shakeMap && shakeMap.features) {
@@ -887,14 +1223,17 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
   // 3. Buildings
   const buildingRes = await getBuildingDamageData(localPga);
 
-  // 4. Isochrones
+  // 4. Critical Infrastructure
+  const criticalInfrastructure = await getCriticalInfrastructureData(localPga);
+
+  // 5. Isochrones
   const isochrones = await getIsochronesData(36.160, 36.202);
 
-  // 5. MTA Faults & AFAD Stations
+  // 6. MTA Faults & AFAD Stations
   const faultLines = await getActiveFaultsData();
   const stations = await getStationsData();
 
-  // 6. Soil Liquefaction
+  // 7. Soil Liquefaction
   const liquefaction = await getLiquefactionData(localPga);
 
   const collapsedPercent = (buildingRes.collapsed / buildingRes.total) * 100;
@@ -914,6 +1253,8 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
     shakeMap,
     insarDpm: insarRes.geojson,
     buildings: buildingRes.geojson,
+    buildingList: (buildingRes as any).buildingList || [],
+    criticalInfrastructure,
     isochrones,
     faultLines,
     stations,

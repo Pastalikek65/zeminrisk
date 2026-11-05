@@ -152,6 +152,27 @@ export const Legend: React.FC<LegendProps> = ({ visibility }) => {
               </div>
             </div>
           )}
+
+          {/* Critical Facilities Legend */}
+          {visibility.criticalInfrastructure && (
+            <div className="legend-section">
+              <div className="legend-section-title">Kritik Tesisler & Köprüler</div>
+              <div className="legend-items">
+                <div className="legend-item">
+                  <span className="legend-swatch" style={{ background: '#10b981', borderRadius: '50%' }}></span>
+                  <span className="legend-text">Operasyonel Tesis</span>
+                </div>
+                <div className="legend-item">
+                  <span className="legend-swatch" style={{ background: '#f59e0b', borderRadius: '50%' }}></span>
+                  <span className="legend-text">Kısmi Hasarlı / Kesintili</span>
+                </div>
+                <div className="legend-item">
+                  <span className="legend-swatch" style={{ background: '#ef4444', borderRadius: '50%' }}></span>
+                  <span className="legend-text">Kritik Hasar / Devre Dışı</span>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

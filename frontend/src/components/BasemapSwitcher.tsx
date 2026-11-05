@@ -65,3 +65,4 @@ export const BasemapSwitcher: React.FC<BasemapSwitcherProps> = ({
     </div>
   );
 };
+

@@ -1,16 +1,33 @@
 import React, { useState, useEffect } from 'react';
-import { Activity, Radio, Clock, Navigation, ShieldCheck, Database } from 'lucide-react';
+import {
+  Activity,
+  Clock,
+  Navigation,
+  ShieldCheck,
+  Database,
+  Building,
+  FileText,
+  Ruler,
+} from 'lucide-react';
 
 interface HeaderProps {
   currentCoordinates: { lat: number; lng: number };
   isLiveApi: boolean;
   activeScenarioName: string;
+  onOpenInventory?: () => void;
+  onOpenReport?: () => void;
+  onToggleGisTools?: () => void;
+  isGisToolsActive?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   currentCoordinates,
   isLiveApi,
   activeScenarioName,
+  onOpenInventory,
+  onOpenReport,
+  onToggleGisTools,
+  isGisToolsActive,
 }) => {
   const [utcTime, setUtcTime] = useState<string>('');
 
@@ -34,17 +51,57 @@ export const Header: React.FC<HeaderProps> = ({
         <div>
           <div className="brand-title-wrap">
             <h1 className="brand-title">ZeminRisk</h1>
-            <span className="brand-tag">v2.4 GIS</span>
+            <span className="brand-tag">v2.5 PRO GIS</span>
           </div>
-          <p className="brand-subtitle">Seismic Hazard & Digital Twin Platform</p>
+          <p className="brand-subtitle">Seismic Hazard & 3D Digital Twin Platform</p>
         </div>
       </div>
 
-      <div className="header-center-info">
+      <div className="header-center-info flex items-center gap-3">
         <div className="scenario-chip">
           <span className="chip-indicator"></span>
-          <span className="chip-label">Active Scenario:</span>
+          <span className="chip-label">Aktif Senaryo:</span>
           <span className="chip-value">{activeScenarioName}</span>
+        </div>
+
+        {/* Quick Enterprise Action Pills */}
+        <div className="flex items-center gap-2">
+          {onOpenInventory && (
+            <button
+              onClick={onOpenInventory}
+              className="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md hover:border-cyan-500/50"
+              title="Antakya Yapı Envanteri ve Hasar Filtreleri"
+            >
+              <Building className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Yapı Envanteri</span>
+            </button>
+          )}
+
+          {onOpenReport && (
+            <button
+              onClick={onOpenReport}
+              className="px-3 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 text-rose-200 hover:text-white border border-rose-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-rose-950/40"
+              title="Resmi AFAD ve Belediye Afet Değerlendirme Raporu"
+            >
+              <FileText className="w-3.5 h-3.5 text-rose-400" />
+              <span>Afet Raporu</span>
+            </button>
+          )}
+
+          {onToggleGisTools && (
+            <button
+              onClick={onToggleGisTools}
+              className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md ${
+                isGisToolsActive
+                  ? 'bg-cyan-500 text-white border-cyan-400 shadow-cyan-500/30'
+                  : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 hover:text-white border-slate-700'
+              }`}
+              title="Mesafe, Alan ve Zemin Kesiti Ölçüm Araçları"
+            >
+              <Ruler className="w-3.5 h-3.5 text-cyan-300" />
+              <span>CBS Ölçüm</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -69,7 +126,7 @@ export const Header: React.FC<HeaderProps> = ({
           {isLiveApi ? (
             <>
               <Database size={13} className="inline mr-1" />
-              <span>LIVE API (PORT 8000)</span>
+              <span>LIVE API (OGC 8001)</span>
             </>
           ) : (
             <>
