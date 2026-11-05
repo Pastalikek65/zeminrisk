@@ -858,3 +858,85 @@ async def get_secondary_hazards_endpoint(
 
     return calculate_secondary_hazards(pga_g=pga_g, wind_speed_km_h=wind_speed_km_h)
 
+
+class RetrofitEvaluateRequest(BaseModel):
+    building_id: str = "BLD-CEB-042"
+    typology: str = "RC_Frame"
+    floors: int = 6
+    total_area_m2: float = 1400.0
+    pga_g: float = 1.05
+    strategy_id: str = "STEEL_BRACING"
+
+
+class RemediateBoreholeRequest(BaseModel):
+    borehole_id: str = "SK-01"
+    technique_id: str = "JET_GROUTING"
+    pga_g: float = 1.05
+
+
+@app.get("/api/v1/retrofit/strategies")
+async def get_retrofit_strategies_endpoint() -> list[dict[str, Any]]:
+    """Return available structural strengthening and retrofit strategies."""
+    from zemin.retrofit_engine import RETROFIT_STRATEGIES
+
+    return [s.model_dump() for s in RETROFIT_STRATEGIES]
+
+
+@app.post("/api/v1/retrofit/evaluate-building")
+async def evaluate_building_retrofit_endpoint(req: RetrofitEvaluateRequest) -> dict[str, Any]:
+    """Evaluate financial BCR, avoided collapse, and cost for retrofitting a specific building."""
+    from zemin.retrofit_engine import evaluate_building_retrofit
+
+    result = evaluate_building_retrofit(
+        building_id=req.building_id,
+        typology=req.typology,
+        floors=req.floors,
+        total_area_m2=req.total_area_m2,
+        pga_g=req.pga_g,
+        strategy_id=req.strategy_id,
+    )
+    return result.model_dump()
+
+
+@app.get("/api/v1/retrofit/portfolio")
+async def get_retrofit_portfolio_endpoint(
+    pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
+    building_count: int = Query(default=1500, ge=10, le=50000),
+) -> dict[str, Any]:
+    """Evaluate district-wide portfolio retrofitting mitigation investment options."""
+    from zemin.retrofit_engine import evaluate_portfolio_mitigation
+
+    return evaluate_portfolio_mitigation(pga_g=pga_g, building_count=building_count)
+
+
+@app.get("/api/v1/geotech/remediation-techniques")
+async def get_remediation_techniques_endpoint() -> list[dict[str, Any]]:
+    """Return catalog of geotechnical ground improvement techniques."""
+    from zemin.soil_remediation import get_available_remediation_techniques
+
+    return get_available_remediation_techniques()
+
+
+@app.post("/api/v1/geotech/remediate-borehole")
+async def remediate_borehole_endpoint(req: RemediateBoreholeRequest) -> dict[str, Any]:
+    """Apply ground remediation to borehole and recalculate Vs30, FS_liq, and LPI."""
+    from zemin.soil_remediation import apply_ground_remediation
+
+    result = apply_ground_remediation(
+        borehole_id=req.borehole_id,
+        technique_id=req.technique_id,
+        pga_g=req.pga_g,
+    )
+    return result.model_dump()
+
+
+@app.get("/api/v1/sar/incident-board")
+async def get_sar_incident_board_endpoint(
+    pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
+) -> dict[str, Any]:
+    """Return INSARAG / AFAD operational Urban Search & Rescue commander incident data."""
+    from zemin.usar_command import get_usar_incident_board
+
+    return get_usar_incident_board(pga_g=pga_g)
+
+

@@ -13,6 +13,12 @@ import {
   DebrisLogisticsResponse,
   SecondaryHazardsResponse,
   UtilityNetworkSummary,
+  RetrofitStrategyData,
+  BuildingRetrofitAnalysisData,
+  PortfolioMitigationResponse,
+  SoilRemediationTechniqueData,
+  RemediatedBoreholeData,
+  UsarIncidentBoardData,
 } from '../types';
 
 const API_BASE_URL = 'http://localhost:8001';
@@ -1558,6 +1564,104 @@ export async function getSecondaryHazards(
     const res = await fetch(
       `${API_BASE_URL}/api/v1/hazards/secondary-cascade?pga_g=${pgaG}&wind_speed_km_h=${windSpeed}`
     );
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function getRetrofitStrategies(): Promise<RetrofitStrategyData[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/retrofit/strategies`);
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return [];
+}
+
+export async function evaluateBuildingRetrofit(params: {
+  building_id: string;
+  typology: string;
+  floors: number;
+  total_area_m2: number;
+  pga_g: number;
+  strategy_id: string;
+}): Promise<BuildingRetrofitAnalysisData | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/retrofit/evaluate-building`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function getRetrofitPortfolio(
+  pgaG: number = 1.05,
+  buildingCount: number = 1500
+): Promise<PortfolioMitigationResponse | null> {
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/retrofit/portfolio?pga_g=${pgaG}&building_count=${buildingCount}`
+    );
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function getRemediationTechniques(): Promise<SoilRemediationTechniqueData[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/geotech/remediation-techniques`);
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return [];
+}
+
+export async function applyGroundRemediation(params: {
+  borehole_id: string;
+  technique_id: string;
+  pga_g: number;
+}): Promise<RemediatedBoreholeData | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/geotech/remediate-borehole`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function getUsarIncidentBoard(
+  pgaG: number = 1.05
+): Promise<UsarIncidentBoardData | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/sar/incident-board?pga_g=${pgaG}`);
     if (res.ok) {
       return await res.json();
     }

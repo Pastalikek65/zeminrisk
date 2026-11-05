@@ -227,3 +227,4 @@ export const CinematicTourWidget: React.FC<CinematicTourWidgetProps> = ({
     </div>
   );
 };
+

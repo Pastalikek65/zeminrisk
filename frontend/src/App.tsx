@@ -27,6 +27,9 @@ import { ScenarioCompareModal } from './components/ScenarioCompareModal';
 import { DebrisLogisticsModal } from './components/DebrisLogisticsModal';
 import { SecondaryHazardsModal } from './components/SecondaryHazardsModal';
 import { CinematicTourWidget } from './components/CinematicTourWidget';
+import { RetrofitModal } from './components/RetrofitModal';
+import { SoilRemediationModal } from './components/SoilRemediationModal';
+import { UsarCommanderModal } from './components/UsarCommanderModal';
 import {
   PRESET_SCENARIOS,
   loadScenarioData,
@@ -127,6 +130,9 @@ export const App: React.FC = () => {
   const [isDebrisModalOpen, setIsDebrisModalOpen] = useState<boolean>(false);
   const [isSecondaryHazardsOpen, setIsSecondaryHazardsOpen] = useState<boolean>(false);
   const [isCinematicTourActive, setIsCinematicTourActive] = useState<boolean>(false);
+  const [isRetrofitModalOpen, setIsRetrofitModalOpen] = useState<boolean>(false);
+  const [isRemediationModalOpen, setIsRemediationModalOpen] = useState<boolean>(false);
+  const [isUsarModalOpen, setIsUsarModalOpen] = useState<boolean>(false);
 
   // Selected Entities
   const [selectedBuilding, setSelectedBuilding] = useState<BuildingInventoryItem | null>(null);
@@ -1469,6 +1475,9 @@ export const App: React.FC = () => {
         onOpenSecondaryHazards={() => setIsSecondaryHazardsOpen(true)}
         onToggleCinematicTour={() => setIsCinematicTourActive((prev) => !prev)}
         isCinematicTourActive={isCinematicTourActive}
+        onOpenRetrofit={() => setIsRetrofitModalOpen(true)}
+        onOpenRemediation={() => setIsRemediationModalOpen(true)}
+        onOpenUsar={() => setIsUsarModalOpen(true)}
       />
 
       {/* 2. Top-Center Live Metrics Panel */}
@@ -1678,7 +1687,28 @@ export const App: React.FC = () => {
         onClose={() => setIsCinematicTourActive(false)}
       />
 
-      {/* 21. Interactive MapLibre WebGL Viewport */}
+      {/* 21. Structural Retrofit & Urban Mitigation ROI Decision Engine */}
+      <RetrofitModal
+        isOpen={isRetrofitModalOpen}
+        onClose={() => setIsRetrofitModalOpen(false)}
+        currentPga={metrics?.maxPga ?? 1.05}
+      />
+
+      {/* 22. Geotechnical Ground Improvement & Soil Remediation Simulator */}
+      <SoilRemediationModal
+        isOpen={isRemediationModalOpen}
+        onClose={() => setIsRemediationModalOpen(false)}
+        currentPga={metrics?.maxPga ?? 1.05}
+      />
+
+      {/* 23. INSARAG / AFAD USAR Incident Commander Board */}
+      <UsarCommanderModal
+        isOpen={isUsarModalOpen}
+        onClose={() => setIsUsarModalOpen(false)}
+        currentPga={metrics?.maxPga ?? 1.05}
+      />
+
+      {/* 24. Interactive MapLibre WebGL Viewport */}
       <div ref={mapContainerRef} className="map-viewport" />
     </div>
   );

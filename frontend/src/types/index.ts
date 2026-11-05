@@ -357,4 +357,139 @@ export interface UtilityNetworkSummary {
   }>;
 }
 
+export interface RetrofitStrategyData {
+  strategy_id: string;
+  name: string;
+  short_desc: string;
+  cost_try_per_m2: number;
+  cost_usd_per_m2: number;
+  execution_duration_months: number;
+  r_factor_boost: number;
+  collapse_reduction_factor: number;
+  applicable_typologies: string[];
+  disruption_level: string;
+}
+
+export interface BuildingRetrofitAnalysisData {
+  building_id: string;
+  typology: string;
+  floors: number;
+  total_area_m2: number;
+  current_pga_g: number;
+  baseline_collapse_prob: number;
+  baseline_expected_loss_try: number;
+  strategy_id: string;
+  strategy_name: string;
+  retrofit_total_cost_try: number;
+  retrofit_total_cost_usd: number;
+  mitigated_collapse_prob: number;
+  avoided_financial_loss_try: number;
+  benefit_cost_ratio: number;
+  lives_protected_estimate: number;
+  recommendation_verdict: string;
+}
+
+export interface PortfolioStrategySummary {
+  strategy_id: string;
+  name: string;
+  total_investment_try: number;
+  total_investment_usd: number;
+  collapsed_buildings_before: number;
+  collapsed_buildings_after: number;
+  buildings_saved_from_collapse: number;
+  avoided_rubble_m3: number;
+  avoided_tents_needed: number;
+  benefit_cost_ratio: number;
+  disruption_level: string;
+  execution_duration_months: number;
+}
+
+export interface PortfolioMitigationResponse {
+  scenario_pga_g: number;
+  total_analyzed_buildings: number;
+  baseline_collapse_rate_pct: number;
+  strategies: PortfolioStrategySummary[];
+}
+
+export interface SoilRemediationTechniqueData {
+  technique_id: string;
+  name: string;
+  short_desc: string;
+  vs_boost_ms: number;
+  spt_n60_boost: number;
+  typical_cost_try_per_m3: number;
+  depth_limit_m: number;
+  suitability: string;
+}
+
+export interface RemediatedBoreholeData {
+  borehole_id: string;
+  name: string;
+  applied_technique_id: string;
+  applied_technique_name: string;
+  pga_g: number;
+  baseline_vs30_ms: number;
+  remediated_vs30_ms: number;
+  baseline_tbdy_class: string;
+  remediated_tbdy_class: string;
+  baseline_lpi: number;
+  remediated_lpi: number;
+  baseline_hazard: string;
+  remediated_hazard: string;
+  estimated_cost_per_borehole_try: number;
+  fs_liq_improvement_summary: Array<{
+    depth_range: string;
+    soil_type: string;
+    fs_before: number;
+    fs_after: number;
+    vs_before: number;
+    vs_after: number;
+    is_liquefiable_after: boolean;
+  }>;
+}
+
+export interface UsarSquadData {
+  squad_id: string;
+  name: string;
+  organization: string;
+  personnel_count: number;
+  k9_dogs_count: number;
+  equipment_tier: string;
+  assigned_sector_id: string;
+  status: string;
+  contact_callsign: string;
+}
+
+export interface UsarSectorOperationsData {
+  sector_id: string;
+  name: string;
+  coordinates: [number, number];
+  collapsed_structures: number;
+  confirmed_acoustic_signals: number;
+  rescued_alive_count: number;
+  hospitalized_injuries_count: number;
+  deceased_recovered_count: number;
+  drone_thermal_coverage_pct: number;
+  active_squad_names: string[];
+  cranes_on_site: number;
+  priority_level: string;
+}
+
+export interface UsarIncidentBoardData {
+  operation_name: string;
+  scenario_pga_g: number;
+  executive_kpis: {
+    total_rescued_alive: number;
+    total_hospitalized_injuries: number;
+    confirmed_acoustic_pings_pending: number;
+    total_heavy_cranes_deployed: number;
+    total_field_personnel: number;
+    total_k9_search_dogs: number;
+    avg_drone_recon_coverage_pct: number;
+  };
+  sectors: UsarSectorOperationsData[];
+  squads: UsarSquadData[];
+}
+
+
 

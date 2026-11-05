@@ -255,3 +255,4 @@ export const SecondaryHazardsModal: React.FC<SecondaryHazardsModalProps> = ({
     </div>
   );
 };
+

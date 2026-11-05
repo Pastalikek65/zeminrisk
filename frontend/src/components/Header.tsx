@@ -16,6 +16,9 @@ import {
   Truck,
   Flame,
   Video,
+  Shield,
+  Disc,
+  HeartPulse,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -38,6 +41,9 @@ interface HeaderProps {
   onOpenSecondaryHazards?: () => void;
   onToggleCinematicTour?: () => void;
   isCinematicTourActive?: boolean;
+  onOpenRetrofit?: () => void;
+  onOpenRemediation?: () => void;
+  onOpenUsar?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -60,6 +66,9 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSecondaryHazards,
   onToggleCinematicTour,
   isCinematicTourActive,
+  onOpenRetrofit,
+  onOpenRemediation,
+  onOpenUsar,
 }) => {
   const [utcTime, setUtcTime] = useState<string>('');
 
@@ -237,6 +246,39 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <Video className="w-3.5 h-3.5 text-sky-400" />
               <span>3D Tur</span>
+            </button>
+          )}
+
+          {onOpenRetrofit && (
+            <button
+              onClick={onOpenRetrofit}
+              className="px-2.5 py-1.5 rounded-lg bg-cyan-950/60 hover:bg-cyan-900/80 text-cyan-200 hover:text-white border border-cyan-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-cyan-950/40"
+              title="Yapı Güçlendirme ve Kentsel Dönüşüm ROI Karar Simülatörü"
+            >
+              <Shield className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Güçlendirme</span>
+            </button>
+          )}
+
+          {onOpenRemediation && (
+            <button
+              onClick={onOpenRemediation}
+              className="px-2.5 py-1.5 rounded-lg bg-teal-950/60 hover:bg-teal-900/80 text-teal-200 hover:text-white border border-teal-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-teal-950/40"
+              title="Geoteknik Zemin İyileştirme ve Sıvılaşma Önleme Laboratuvarı"
+            >
+              <Disc className="w-3.5 h-3.5 text-teal-400" />
+              <span>Zemin İyileştirme</span>
+            </button>
+          )}
+
+          {onOpenUsar && (
+            <button
+              onClick={onOpenUsar}
+              className="px-2.5 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/80 text-red-200 hover:text-white border border-red-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-red-950/40"
+              title="INSARAG / AFAD Arama-Kurtarma (USAR) Saha Komuta Paneli"
+            >
+              <HeartPulse className="w-3.5 h-3.5 text-red-400" />
+              <span>USAR Komuta</span>
             </button>
           )}
         </div>
