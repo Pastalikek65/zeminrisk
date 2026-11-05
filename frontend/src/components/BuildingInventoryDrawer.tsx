@@ -194,3 +194,4 @@ export const BuildingInventoryDrawer: React.FC<BuildingInventoryDrawerProps> = (
     </div>
   );
 };
+

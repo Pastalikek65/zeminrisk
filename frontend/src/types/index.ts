@@ -32,6 +32,7 @@ export interface LayerVisibility {
   stations: boolean;
   liquefaction: boolean;
   criticalInfrastructure: boolean;
+  boreholes: boolean;
 }
 
 export interface CustomSimulationParams {
@@ -143,4 +144,69 @@ export interface BuildingInventoryItem {
   year_built?: number;
   has_soft_story?: boolean;
   has_short_column?: boolean;
+}
+
+// -------------------------------------------------------------
+// Geotechnical Boreholes & Stratigraphy Types
+// -------------------------------------------------------------
+
+export interface SoilLayer {
+  depth_top_m: number;
+  depth_bottom_m: number;
+  soil_type: string;
+  soil_symbol: string;
+  spt_n60: number;
+  vs_ms: number;
+  unit_weight_kn_m3: number;
+  is_saturated: boolean;
+  is_liquefiable: boolean;
+  fs_liq: number;
+}
+
+export interface BoreholeLog {
+  id: string;
+  name: string;
+  location_desc: string;
+  lat: number;
+  lon: number;
+  elevation_m: number;
+  groundwater_table_m: number;
+  total_depth_m: number;
+  tbdy_site_class: 'ZA' | 'ZB' | 'ZC' | 'ZD' | 'ZE';
+  vs30_ms: number;
+  lpi_score: number;
+  lpi_hazard_category: string;
+  layers: SoilLayer[];
+}
+
+// -------------------------------------------------------------
+// 4D Dynamic Wave Propagation Types
+// -------------------------------------------------------------
+
+export interface WavefrontCircle {
+  wave_type: string;
+  radius_km: number;
+  current_velocity_km_s: number;
+  center_lon: number;
+  center_lat: number;
+}
+
+export interface WaveformSample {
+  time_sec: number;
+  accel_gal: number;
+  velocity_cm_s: number;
+  displacement_cm: number;
+}
+
+export interface WavePropagationState {
+  elapsed_time_sec: number;
+  max_duration_sec: number;
+  rupture_front_lon: number;
+  rupture_front_lat: number;
+  rupture_length_km: number;
+  is_rupture_active: boolean;
+  wavefronts: WavefrontCircle[];
+  instantaneous_station_accel_gal: number;
+  instantaneous_station_velocity_cms: number;
+  waveform_trace: WaveformSample[];
 }

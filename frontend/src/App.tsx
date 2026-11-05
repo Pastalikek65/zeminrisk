@@ -18,6 +18,9 @@ import { ExecutiveReportModal } from './components/ExecutiveReportModal';
 import { BuildingInventoryDrawer } from './components/BuildingInventoryDrawer';
 import { GisToolbox, GisToolMode } from './components/GisToolbox';
 import { TransectProfileModal } from './components/TransectProfileModal';
+import { BoreholeModal } from './components/BoreholeModal';
+import { WavePropagationPlayer } from './components/WavePropagationPlayer';
+import { EvacuationRouteDrawer } from './components/EvacuationRouteDrawer';
 import {
   PRESET_SCENARIOS,
   loadScenarioData,
@@ -29,6 +32,7 @@ import {
   LayerVisibility,
   CustomSimulationParams,
   BuildingInventoryItem,
+  WavePropagationState,
 } from './types';
 import {
   Building,
@@ -74,6 +78,21 @@ function computePolygonAreaM2(points: Array<[number, number]>): number {
   return Math.abs(area) / 2;
 }
 
+// Generate circular polygon for wavefront visualization
+function createGeoCircle(center: [number, number], radiusKm: number, steps: number = 48): number[][] {
+  const coords: number[][] = [];
+  const dLon = radiusKm / 89.0;
+  const dLat = radiusKm / 111.0;
+  for (let i = 0; i <= steps; i++) {
+    const theta = (i / steps) * 2 * Math.PI;
+    coords.push([
+      center[0] + dLon * Math.cos(theta),
+      center[1] + dLat * Math.sin(theta),
+    ]);
+  }
+  return coords;
+}
+
 export const App: React.FC = () => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -92,10 +111,13 @@ export const App: React.FC = () => {
   const [isReportModalOpen, setIsReportModalOpen] = useState<boolean>(false);
   const [isInventoryDrawerOpen, setIsInventoryDrawerOpen] = useState<boolean>(false);
   const [isTransectModalOpen, setIsTransectModalOpen] = useState<boolean>(false);
+  const [isEvacuationDrawerOpen, setIsEvacuationDrawerOpen] = useState<boolean>(false);
+  const [isWavePlayerOpen, setIsWavePlayerOpen] = useState<boolean>(false);
 
-  // Selected Building for Engineering Dossier
+  // Selected Entities
   const [selectedBuilding, setSelectedBuilding] = useState<BuildingInventoryItem | null>(null);
   const [buildingsList, setBuildingsList] = useState<BuildingInventoryItem[]>([]);
+  const [selectedBoreholeId, setSelectedBoreholeId] = useState<string | null>(null);
 
   // GIS Measurement Tool State
   const [gisToolMode, setGisToolMode] = useState<GisToolMode>('none');
@@ -126,6 +148,7 @@ export const App: React.FC = () => {
     stations: true,
     liquefaction: true,
     criticalInfrastructure: true,
+    boreholes: true,
   });
 
   const currentDataRef = useRef<{
@@ -133,7 +156,7 @@ export const App: React.FC = () => {
     insarDpm?: GeoJSON.FeatureCollection;
   }>({});
 
-  // Global callback for opening building dossier from popup HTML button
+  // Global callbacks for popup clicks
   useEffect(() => {
     (window as any).openBuildingDossierById = (buildingId: string) => {
       const match = buildingsList.find((b) => b.id === buildingId);
@@ -142,8 +165,13 @@ export const App: React.FC = () => {
         setSelectedBuilding(match);
       }
     };
+    (window as any).openBoreholeById = (bhId: string) => {
+      if (popupRef.current) popupRef.current.remove();
+      setSelectedBoreholeId(bhId);
+    };
     return () => {
       delete (window as any).openBuildingDossierById;
+      delete (window as any).openBoreholeById;
     };
   }, [buildingsList]);
 
@@ -166,6 +194,7 @@ export const App: React.FC = () => {
       stations: enable,
       liquefaction: enable,
       criticalInfrastructure: enable,
+      boreholes: enable,
     };
     setLayersVisibility(updated);
     applyLayerVisibility(updated);
@@ -196,6 +225,9 @@ export const App: React.FC = () => {
     setVis('critical-facilities-glow', vis.criticalInfrastructure);
     setVis('critical-facilities-circle', vis.criticalInfrastructure);
     setVis('critical-facilities-labels', vis.criticalInfrastructure);
+    setVis('boreholes-glow', vis.boreholes);
+    setVis('boreholes-circle', vis.boreholes);
+    setVis('boreholes-labels', vis.boreholes);
   };
 
   // Populate data into MapLibre
@@ -205,6 +237,7 @@ export const App: React.FC = () => {
       insarDpm: GeoJSON.FeatureCollection;
       buildings: GeoJSON.FeatureCollection;
       criticalInfrastructure: GeoJSON.FeatureCollection;
+      boreholes: GeoJSON.FeatureCollection;
       isochrones: GeoJSON.FeatureCollection;
       faultLines: GeoJSON.FeatureCollection;
       stations: GeoJSON.FeatureCollection;
@@ -224,6 +257,7 @@ export const App: React.FC = () => {
       setSourceData('insar-source', data.insarDpm);
       setSourceData('buildings-source', data.buildings);
       setSourceData('critical-facilities-source', data.criticalInfrastructure);
+      setSourceData('boreholes-source', data.boreholes);
       setSourceData('isochrones-source', data.isochrones);
       setSourceData('faults-source', data.faultLines);
       setSourceData('stations-source', data.stations);
@@ -252,6 +286,7 @@ export const App: React.FC = () => {
           insarDpm: result.insarDpm,
           buildings: result.buildings,
           criticalInfrastructure: result.criticalInfrastructure,
+          boreholes: result.boreholes,
           isochrones: result.isochrones,
           faultLines: result.faultLines,
           stations: result.stations,
@@ -285,7 +320,7 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  // Update measurement graphics whenever measureCoords or tool mode changes
+  // Update measurement graphics
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -299,8 +334,6 @@ export const App: React.FC = () => {
     }
 
     const features: GeoJSON.Feature[] = [];
-
-    // Points at each click vertex
     measureCoords.forEach((pt, idx) => {
       features.push({
         type: 'Feature',
@@ -352,11 +385,110 @@ export const App: React.FC = () => {
     src.setData({ type: 'FeatureCollection', features });
   }, [measureCoords, gisToolMode]);
 
+  // Update 4D Wavefront graphics on map
+  const handleWaveStateUpdate = useCallback((state: WavePropagationState) => {
+    const map = mapRef.current;
+    if (!map) return;
+    const src = map.getSource('wavefronts-source') as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
+
+    const features: GeoJSON.Feature[] = [];
+
+    // Rupture front tip point
+    if (state.is_rupture_active) {
+      features.push({
+        type: 'Feature',
+        geometry: {
+          type: 'Point',
+          coordinates: [state.rupture_front_lon, state.rupture_front_lat],
+        },
+        properties: { type: 'rupture_front', label: `Fay Kırılma Ucu (${state.rupture_length_km} km)` },
+      });
+    }
+
+    // Expanding wavefront rings
+    state.wavefronts.forEach((wf) => {
+      if (wf.radius_km > 0.5) {
+        const ring = createGeoCircle([wf.center_lon, wf.center_lat], wf.radius_km);
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'Polygon', coordinates: [ring] },
+          properties: { wave_type: wf.wave_type },
+        });
+      }
+    });
+
+    src.setData({ type: 'FeatureCollection', features });
+  }, []);
+
+  // Update Evacuation Route on map
+  const handleApplyEvacuationRoute = useCallback(
+    (params: { originId: string; destId: string; debrisCleared: boolean }) => {
+      const map = mapRef.current;
+      if (!map) return;
+      const src = map.getSource('evacuation-route-source') as maplibregl.GeoJSONSource | undefined;
+      if (!src) return;
+
+      const originCoords: [number, number] =
+        params.originId === 'odabasi'
+          ? [36.148, 36.225]
+          : params.originId === 'kurtulus'
+          ? [36.163, 36.204]
+          : [36.154, 36.211];
+
+      const destCoords: [number, number] =
+        params.destId === 'park'
+          ? [36.155, 36.2005]
+          : params.destId === 'fuar'
+          ? [36.162, 36.228]
+          : [36.1428, 36.2165];
+
+      // Waypoints along Antakya street network
+      const mid1: [number, number] = [
+        (originCoords[0] + destCoords[0]) / 2 + (params.debrisCleared ? 0.0 : 0.004),
+        originCoords[1] + (destCoords[1] - originCoords[1]) * 0.4,
+      ];
+      const mid2: [number, number] = [
+        destCoords[0] + 0.002,
+        originCoords[1] + (destCoords[1] - originCoords[1]) * 0.75,
+      ];
+
+      const routeLine: Array<[number, number]> = [originCoords, mid1, mid2, destCoords];
+
+      const features: GeoJSON.Feature[] = [
+        {
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: routeLine },
+          properties: { status: params.debrisCleared ? 'cleared' : 'detour' },
+        },
+      ];
+
+      // Obstacle marker if not cleared
+      if (!params.debrisCleared) {
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [(originCoords[0] + destCoords[0]) / 2, (originCoords[1] + destCoords[1]) / 2] },
+          properties: { type: 'obstacle', label: 'Enkaz Nedeniyle Kapalı Aks' },
+        });
+      }
+
+      src.setData({ type: 'FeatureCollection', features });
+
+      // Fly to route
+      map.flyTo({
+        center: [(originCoords[0] + destCoords[0]) / 2, (originCoords[1] + destCoords[1]) / 2],
+        zoom: 14.2,
+        pitch: 50,
+        speed: 1.2,
+      });
+    },
+    []
+  );
+
   // Initialize MapLibre
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
 
-    // Centered on Antakya, SE Turkey [36.160, 36.202]
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
       style: COMPREHENSIVE_BASEMAP_STYLE,
@@ -692,7 +824,180 @@ export const App: React.FC = () => {
           .addTo(map);
       });
 
-      // 6. MTA Active Fault Lines
+      // 6. Geotechnical Boreholes (Sondajlar)
+      map.addSource('boreholes-source', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+
+      map.addLayer({
+        id: 'boreholes-glow',
+        type: 'circle',
+        source: 'boreholes-source',
+        paint: {
+          'circle-radius': 13,
+          'circle-color': '#14b8a6',
+          'circle-opacity': 0.35,
+          'circle-blur': 0.8,
+        },
+      });
+
+      map.addLayer({
+        id: 'boreholes-circle',
+        type: 'circle',
+        source: 'boreholes-source',
+        paint: {
+          'circle-radius': 7,
+          'circle-color': '#0d9488',
+          'circle-stroke-width': 2.5,
+          'circle-stroke-color': '#ffffff',
+          'circle-opacity': 0.95,
+        },
+      });
+
+      map.addLayer({
+        id: 'boreholes-labels',
+        type: 'symbol',
+        source: 'boreholes-source',
+        layout: {
+          'text-field': ['get', 'borehole_id'],
+          'text-size': 10,
+          'text-offset': [0, 1.3],
+          'text-anchor': 'top',
+        },
+        paint: {
+          'text-color': '#5eead4',
+          'text-halo-color': '#0f172a',
+          'text-halo-width': 2.0,
+        },
+      });
+
+      // Click on Borehole
+      map.on('click', 'boreholes-circle', (e) => {
+        if (!e.features || e.features.length === 0) return;
+        const props = e.features[0].properties as any;
+        const coords = e.lngLat;
+
+        const content = `
+          <div class="popup-bld-header">
+            <span class="popup-bld-id text-teal-300 font-bold">${props.borehole_id}: ${props.name}</span>
+            <span class="hazard-badge status-online">Zemin: ${props.tbdy_site_class}</span>
+          </div>
+          <div class="popup-row">
+            <span>Vs30 Dalgası Hızı:</span>
+            <span class="popup-val font-mono text-cyan-400 font-bold">${props.vs30_ms} m/s</span>
+          </div>
+          <div class="popup-row">
+            <span>YASS (Yeraltı Suyu):</span>
+            <span class="popup-val font-mono text-teal-300">-${props.groundwater_table_m} m</span>
+          </div>
+          <div class="popup-row">
+            <span>Iwasaki LPI Skoru:</span>
+            <span class="popup-val font-mono text-rose-400 font-bold">${props.lpi_score}</span>
+          </div>
+          <div class="popup-row">
+            <span>Sıvılaşma Tehlikesi:</span>
+            <span class="popup-val text-xs text-amber-300">${props.lpi_hazard_category}</span>
+          </div>
+          <button
+            onclick="window.openBoreholeById('${props.borehole_id}')"
+            style="width: 100%; margin-top: 8px; padding: 6px 10px; background: #0d9488; color: #fff; font-size: 11px; font-weight: 700; border-radius: 6px; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;"
+          >
+            🔍 Zemin Logu & Stratigrafiyi Aç
+          </button>
+        `;
+
+        if (popupRef.current) popupRef.current.remove();
+        popupRef.current = new Popup({ offset: 12, maxWidth: '300px' })
+          .setLngLat(coords)
+          .setHTML(content)
+          .addTo(map);
+      });
+
+      // 7. 4D Seismic Wavefronts Source & Layers
+      map.addSource('wavefronts-source', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+
+      map.addLayer({
+        id: 'wavefronts-fill',
+        type: 'fill',
+        source: 'wavefronts-source',
+        filter: ['==', '$type', 'Polygon'],
+        paint: {
+          'fill-color': [
+            'match',
+            ['get', 'wave_type'],
+            'P-Wave (Boyuna Basınç Dalgası)', 'rgba(6, 182, 212, 0.08)',
+            'S-Wave (Enine Yıkıcı Kesme Dalgası)', 'rgba(244, 63, 94, 0.16)',
+            'rgba(168, 85, 247, 0.10)',
+          ],
+        },
+      });
+
+      map.addLayer({
+        id: 'wavefronts-line',
+        type: 'line',
+        source: 'wavefronts-source',
+        filter: ['==', '$type', 'Polygon'],
+        paint: {
+          'line-color': [
+            'match',
+            ['get', 'wave_type'],
+            'P-Wave (Boyuna Basınç Dalgası)', '#06b6d4',
+            'S-Wave (Enine Yıkıcı Kesme Dalgası)', '#f43f5e',
+            '#a855f7',
+          ],
+          'line-width': 2.5,
+          'line-dasharray': [4, 2],
+        },
+      });
+
+      // 8. Evacuation Route Network Source & Layers
+      map.addSource('evacuation-route-source', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+
+      map.addLayer({
+        id: 'evacuation-route-glow',
+        type: 'line',
+        source: 'evacuation-route-source',
+        filter: ['==', '$type', 'LineString'],
+        paint: {
+          'line-color': '#10b981',
+          'line-width': 8,
+          'line-opacity': 0.4,
+          'line-blur': 3,
+        },
+      });
+
+      map.addLayer({
+        id: 'evacuation-route-line',
+        type: 'line',
+        source: 'evacuation-route-source',
+        filter: ['==', '$type', 'LineString'],
+        paint: {
+          'line-color': '#34d399',
+          'line-width': 4,
+        },
+      });
+
+      map.addLayer({
+        id: 'evacuation-route-obstacles',
+        type: 'circle',
+        source: 'evacuation-route-source',
+        filter: ['==', '$type', 'Point'],
+        paint: {
+          'circle-radius': 7,
+          'circle-color': '#ef4444',
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#ffffff',
+        },
+      });
+
+      // 9. MTA Active Fault Lines
       map.addSource('faults-source', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
@@ -721,7 +1026,7 @@ export const App: React.FC = () => {
         },
       });
 
-      // 7. AFAD Strong-Motion Stations
+      // 10. AFAD Strong-Motion Stations
       map.addSource('stations-source', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
@@ -751,7 +1056,7 @@ export const App: React.FC = () => {
         },
       });
 
-      // 8. Soil Liquefaction Susceptibility
+      // 11. Soil Liquefaction Susceptibility
       map.addSource('liquefaction-source', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
@@ -777,7 +1082,7 @@ export const App: React.FC = () => {
         },
       });
 
-      // 9. GIS Measurement Graphics Source & Layers
+      // 12. GIS Measurement Graphics Source & Layers
       map.addSource('measurement-source', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
@@ -819,9 +1124,7 @@ export const App: React.FC = () => {
         },
       });
 
-      // Map Click Handler for Measurement
       map.on('click', (e) => {
-        // If GIS tool is active, capture point for measurement
         setGisToolMode((currMode) => {
           if (currMode === 'distance' || currMode === 'area') {
             const newPt: [number, number] = [e.lngLat.lng, e.lngLat.lat];
@@ -831,7 +1134,6 @@ export const App: React.FC = () => {
         });
       });
 
-      // Load initial scenario data
       runScenario(PRESET_SCENARIOS[0]);
     });
 
@@ -906,7 +1208,6 @@ export const App: React.FC = () => {
     }
   };
 
-  // Fly to building when clicked in Inventory Drawer
   const handleSelectBuildingFromInventory = (bld: BuildingInventoryItem) => {
     if (mapRef.current) {
       mapRef.current.flyTo({
@@ -920,7 +1221,6 @@ export const App: React.FC = () => {
     setSelectedBuilding(bld);
   };
 
-  // Camera presets
   const handleCameraPreset = (preset: 'antakya-3d' | 'regional' | 'hospital') => {
     if (!mapRef.current) return;
     if (preset === 'antakya-3d') {
@@ -979,6 +1279,9 @@ export const App: React.FC = () => {
           setMeasureCoords([]);
         }}
         isGisToolsActive={gisToolMode !== 'none'}
+        onToggleWavePlayer={() => setIsWavePlayerOpen(!isWavePlayerOpen)}
+        isWavePlayerActive={isWavePlayerOpen}
+        onOpenEvacuation={() => setIsEvacuationDrawerOpen(true)}
       />
 
       {/* 2. Top-Center Live Metrics Panel */}
@@ -1122,7 +1425,31 @@ export const App: React.FC = () => {
         <TransectProfileModal onClose={() => setIsTransectModalOpen(false)} />
       )}
 
-      {/* 12. Interactive MapLibre WebGL Viewport */}
+      {/* 12. Geotechnical Borehole Log Modal */}
+      <BoreholeModal
+        boreholeId={selectedBoreholeId}
+        pgaG={metrics?.maxPga ?? 1.05}
+        onClose={() => setSelectedBoreholeId(null)}
+      />
+
+      {/* 13. 4D Dynamic Seismic Wave Propagation & Seismogram Player */}
+      {isWavePlayerOpen && (
+        <WavePropagationPlayer
+          pgaG={metrics?.maxPga ?? 1.05}
+          epicenter={activeScenario.epicenter}
+          onWaveStateUpdate={handleWaveStateUpdate}
+          onClose={() => setIsWavePlayerOpen(false)}
+        />
+      )}
+
+      {/* 14. Emergency Evacuation Route Drawer & Debris Clearance Simulator */}
+      <EvacuationRouteDrawer
+        isOpen={isEvacuationDrawerOpen}
+        onClose={() => setIsEvacuationDrawerOpen(false)}
+        onApplyRoute={handleApplyEvacuationRoute}
+      />
+
+      {/* 15. Interactive MapLibre WebGL Viewport */}
       <div ref={mapContainerRef} className="map-viewport" />
     </div>
   );

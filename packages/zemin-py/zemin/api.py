@@ -690,3 +690,57 @@ async def get_scenarios_catalog_endpoint() -> list[dict[str, Any]]:
 
     return [s.model_dump() for s in SCENARIO_CATALOG]
 
+
+# =========================================================================
+# Geotechnical Boreholes & 4D Dynamic Wave Propagation Endpoints
+# =========================================================================
+
+
+@app.get("/api/v1/geotech/boreholes")
+@app.get("/collections/boreholes/items")
+async def get_boreholes_endpoint(
+    current_pga_g: float = Query(default=1.05, ge=0.0, le=3.0)
+) -> dict[str, Any]:
+    """Return geotechnical borehole locations as standard OGC GeoJSON FeatureCollection."""
+    from zemin.boreholes import get_boreholes_geojson
+
+    return get_boreholes_geojson(pga_g=current_pga_g)
+
+
+@app.get("/api/v1/geotech/borehole/{borehole_id}")
+async def get_borehole_detail_endpoint(
+    borehole_id: str,
+    current_pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
+) -> dict[str, Any]:
+    """Return comprehensive geotechnical borehole log, stratigraphy and FS_liq curve."""
+    from zemin.boreholes import generate_boreholes
+
+    bhs = generate_boreholes(pga_g=current_pga_g)
+    for b in bhs:
+        if b.id.upper() == borehole_id.upper():
+            return b.model_dump()
+
+    raise HTTPException(status_code=404, detail=f"Borehole '{borehole_id}' not found")
+
+
+class WavePropagationRequest(BaseModel):
+    elapsed_time_sec: float = Field(default=25.0, ge=0.0, le=180.0)
+    pga_g: float = Field(default=1.05, ge=0.05, le=3.0)
+    epicenter_lon: float = Field(default=37.043)
+    epicenter_lat: float = Field(default=37.288)
+
+
+@app.post("/api/v1/simulation/wavefront")
+async def compute_wavefront_endpoint(req: WavePropagationRequest) -> dict[str, Any]:
+    """Compute moving rupture front and expanding wavefront circles at elapsed time t."""
+    from zemin.wave_propagation import compute_wave_propagation_state
+
+    state = compute_wave_propagation_state(
+        elapsed_time_sec=req.elapsed_time_sec,
+        epicenter_lon=req.epicenter_lon,
+        epicenter_lat=req.epicenter_lat,
+        pga_g=req.pga_g,
+    )
+    return state.model_dump()
+
+

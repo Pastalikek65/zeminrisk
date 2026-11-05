@@ -8,6 +8,8 @@ import {
   Building,
   FileText,
   Ruler,
+  Radio,
+  Route,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -18,6 +20,9 @@ interface HeaderProps {
   onOpenReport?: () => void;
   onToggleGisTools?: () => void;
   isGisToolsActive?: boolean;
+  onToggleWavePlayer?: () => void;
+  isWavePlayerActive?: boolean;
+  onOpenEvacuation?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -28,6 +33,9 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenReport,
   onToggleGisTools,
   isGisToolsActive,
+  onToggleWavePlayer,
+  isWavePlayerActive,
+  onOpenEvacuation,
 }) => {
   const [utcTime, setUtcTime] = useState<string>('');
 
@@ -100,6 +108,32 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <Ruler className="w-3.5 h-3.5 text-cyan-300" />
               <span>CBS Ölçüm</span>
+            </button>
+          )}
+
+          {onToggleWavePlayer && (
+            <button
+              onClick={onToggleWavePlayer}
+              className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md ${
+                isWavePlayerActive
+                  ? 'bg-rose-600 text-white border-rose-500 shadow-rose-600/30'
+                  : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 hover:text-white border-slate-700'
+              }`}
+              title="4D Deprem Dalgası Yayılımı ve Canlı Sismogram Oynatıcısı"
+            >
+              <Radio className="w-3.5 h-3.5 text-rose-400" />
+              <span>4D Dalga</span>
+            </button>
+          )}
+
+          {onOpenEvacuation && (
+            <button
+              onClick={onOpenEvacuation}
+              className="px-3 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-200 hover:text-white border border-emerald-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-emerald-950/40"
+              title="Monte Carlo Acil Tahliye ve Enkaz Koridoru Planlayıcı"
+            >
+              <Route className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Tahliye Planı</span>
             </button>
           )}
         </div>

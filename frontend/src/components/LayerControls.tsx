@@ -1,6 +1,6 @@
 import React from 'react';
 import { LayerVisibility } from '../types';
-import { Layers, Eye, EyeOff, Boxes, Activity, Satellite, Route, Zap, Radio, Droplets, HeartPulse } from 'lucide-react';
+import { Layers, Eye, EyeOff, Boxes, Activity, Satellite, Route, Zap, Radio, Droplets, HeartPulse, Disc } from 'lucide-react';
 
 interface LayerControlsProps {
   visibility: LayerVisibility;
@@ -209,6 +209,29 @@ export const LayerControls: React.FC<LayerControlsProps> = ({
           </div>
           <button className="layer-visibility-toggle">
             {visibility.criticalInfrastructure ? (
+              <Eye size={16} className="text-cyan-400" />
+            ) : (
+              <EyeOff size={16} className="text-gray-500" />
+            )}
+          </button>
+        </div>
+
+        {/* Layer 9: Geotechnical Boreholes (Sondajlar) */}
+        <div
+          className={`layer-item ${visibility.boreholes ? 'layer-active' : 'layer-inactive'}`}
+          onClick={() => onToggle('boreholes')}
+        >
+          <div className="layer-left">
+            <div className="layer-icon-badge bg-teal-500/10 text-teal-400">
+              <Disc size={15} />
+            </div>
+            <div className="layer-info">
+              <div className="layer-name">Zemin Sondajları (SK-01..06)</div>
+              <div className="layer-meta-desc">SPT-N, Stratigrafi & FS_liq Profilleri</div>
+            </div>
+          </div>
+          <button className="layer-visibility-toggle">
+            {visibility.boreholes ? (
               <Eye size={16} className="text-cyan-400" />
             ) : (
               <EyeOff size={16} className="text-gray-500" />

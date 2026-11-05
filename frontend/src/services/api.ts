@@ -6,6 +6,8 @@ import {
   CriticalFacility,
   ExecutiveReportData,
   Tbdy2018SpectrumResponse,
+  BoreholeLog,
+  WavePropagationState,
 } from '../types';
 
 const API_BASE_URL = 'http://localhost:8001';
@@ -1170,6 +1172,139 @@ export async function fetchExecutiveReport(
 }
 
 // -------------------------------------------------------------
+// Geotechnical Boreholes & 4D Wave Propagation API
+// -------------------------------------------------------------
+
+export async function fetchBoreholes(pgaG: number = 1.05): Promise<GeoJSON.FeatureCollection> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/geotech/boreholes?current_pga_g=${pgaG}`);
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+
+  // Fallback calibrated boreholes
+  const raw = [
+    { id: 'SK-01', name: 'Sondaj SK-01 (Asi Taşkın Yatağı / Sümerler)', lat: 36.2025, lon: 36.1595, site: 'ZD', vs30: 215, lpi: 18.4, cat: 'Çok Yüksek Sıvılaşma' },
+    { id: 'SK-02', name: 'Sondaj SK-02 (Cebrail / Rönesans Civarı)', lat: 36.2110, lon: 36.1540, site: 'ZE', vs30: 175, lpi: 22.1, cat: 'Çok Yüksek Sıvılaşma' },
+    { id: 'SK-03', name: 'Sondaj SK-03 (Atatürk Parkı Sahra Alanı)', lat: 36.2005, lon: 36.1545, site: 'ZD', vs30: 245, lpi: 8.6, cat: 'Yüksek Sıvılaşma' },
+    { id: 'SK-04', name: 'Sondaj SK-04 (Kurtuluş Caddesi & Tarihi Merkez)', lat: 36.2040, lon: 36.1630, site: 'ZC', vs30: 395, lpi: 2.1, cat: 'Düşük Sıvılaşma' },
+    { id: 'SK-05', name: 'Sondaj SK-05 (Habib-i Neccar Dağ Yamacı)', lat: 36.1980, lon: 36.1720, site: 'ZA', vs30: 840, lpi: 0.0, cat: 'Sıvılaşma Riski Yok' },
+    { id: 'SK-06', name: 'Sondaj SK-06 (Defne / Armutlu Girişi)', lat: 36.1920, lon: 36.1510, site: 'ZD', vs30: 210, lpi: 14.2, cat: 'Yüksek Sıvılaşma' },
+  ];
+
+  return {
+    type: 'FeatureCollection',
+    features: raw.map((b) => ({
+      type: 'Feature',
+      id: b.id,
+      geometry: { type: 'Point', coordinates: [b.lon, b.lat] },
+      properties: {
+        borehole_id: b.id,
+        name: b.name,
+        tbdy_site_class: b.site,
+        vs30_ms: b.vs30,
+        lpi_score: b.lpi,
+        lpi_hazard_category: b.cat,
+        total_depth_m: 30.0,
+      },
+    })),
+  };
+}
+
+export async function fetchBoreholeDetail(boreholeId: string, pgaG: number = 1.05): Promise<BoreholeLog> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/geotech/borehole/${boreholeId}?current_pga_g=${pgaG}`);
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+
+  // Fallback single borehole detail
+  return {
+    id: boreholeId,
+    name: `Sondaj ${boreholeId} (Antakya Asi Havzası)`,
+    location_desc: 'Asi Nehri alüvyon taşkın ovası derin jeoteknik sondajı',
+    lat: 36.2025,
+    lon: 36.1595,
+    elevation_m: 84.0,
+    groundwater_table_m: 1.2,
+    total_depth_m: 30.0,
+    tbdy_site_class: 'ZD',
+    vs30_ms: 215.0,
+    lpi_score: 18.4,
+    lpi_hazard_category: 'Çok Yüksek Sıvılaşma Riski (LPI > 15)',
+    layers: [
+      { depth_top_m: 0.0, depth_bottom_m: 2.0, soil_type: 'Nebati Toprak & Yüzeysel Dolgu', soil_symbol: 'ML', spt_n60: 8, vs_ms: 160, unit_weight_kn_m3: 17.5, is_saturated: false, is_liquefiable: false, fs_liq: 3.0 },
+      { depth_top_m: 2.0, depth_bottom_m: 6.0, soil_type: 'Yumuşak Siltli Kil', soil_symbol: 'CL', spt_n60: 5, vs_ms: 140, unit_weight_kn_m3: 18.0, is_saturated: true, is_liquefiable: false, fs_liq: 3.0 },
+      { depth_top_m: 6.0, depth_bottom_m: 14.0, soil_type: 'Gevşek Suya Doygun İnce Kum (Sıvılaşabilir)', soil_symbol: 'SP', spt_n60: 5, vs_ms: 130, unit_weight_kn_m3: 19.0, is_saturated: true, is_liquefiable: true, fs_liq: 0.42 },
+      { depth_top_m: 14.0, depth_bottom_m: 22.0, soil_type: 'Orta Sıkı Çakıllı Kum', soil_symbol: 'SW', spt_n60: 14, vs_ms: 210, unit_weight_kn_m3: 19.5, is_saturated: true, is_liquefiable: false, fs_liq: 1.28 },
+      { depth_top_m: 22.0, depth_bottom_m: 30.0, soil_type: 'Sıkı İri Çakıl Tabakası', soil_symbol: 'GW', spt_n60: 28, vs_ms: 380, unit_weight_kn_m3: 20.5, is_saturated: true, is_liquefiable: false, fs_liq: 2.80 },
+    ],
+  };
+}
+
+export async function fetchWavePropagationState(
+  elapsedSec: number,
+  pgaG: number = 1.05,
+  epicenter: [number, number] = [37.043, 37.288]
+): Promise<WavePropagationState> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/simulation/wavefront`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        elapsed_time_sec: elapsedSec,
+        pga_g: pgaG,
+        epicenter_lon: epicenter[0],
+        epicenter_lat: epicenter[1],
+      }),
+    });
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+
+  // Client-side fallback wave kinematics
+  const t = Math.max(0, Math.min(90, elapsedSec));
+  const rp = t * 6.0;
+  const rs = Math.max(0, (t - 2.0) * 3.5);
+  const rsurf = Math.max(0, (t - 5.0) * 2.9);
+
+  const samples = [];
+  for (let s = 0; s <= 90; s += 0.5) {
+    const tau = s - 41.0;
+    const accel = tau > 0 ? pgaG * 981 * Math.exp(-0.09 * tau) * Math.sin(2 * Math.PI * 0.8 * tau) : 10 * Math.sin(s);
+    samples.push({ time_sec: s, accel_gal: parseFloat(accel.toFixed(1)), velocity_cm_s: parseFloat((accel / 7.5).toFixed(1)), displacement_cm: parseFloat((accel / 45).toFixed(1)) });
+  }
+
+  const curr = samples[Math.min(samples.length - 1, Math.floor(t / 0.5))];
+
+  return {
+    elapsed_time_sec: t,
+    max_duration_sec: 90,
+    rupture_front_lon: 37.043 - (t * 0.015),
+    rupture_front_lat: 37.288 - (t * 0.012),
+    rupture_length_km: Math.min(280, t * 2.8),
+    is_rupture_active: t <= 55,
+    wavefronts: [
+      { wave_type: 'P-Wave (Boyuna Basınç Dalgası)', radius_km: rp, current_velocity_km_s: 6.0, center_lon: 37.043, center_lat: 37.288 },
+      { wave_type: 'S-Wave (Enine Yıkıcı Kesme Dalgası)', radius_km: rs, current_velocity_km_s: 3.5, center_lon: 37.043, center_lat: 37.288 },
+      { wave_type: 'Surface Wave (Yüzey Dalgası)', radius_km: rsurf, current_velocity_km_s: 2.9, center_lon: 37.043, center_lat: 37.288 },
+    ],
+    instantaneous_station_accel_gal: curr.accel_gal,
+    instantaneous_station_velocity_cms: curr.velocity_cm_s,
+    waveform_trace: samples,
+  };
+}
+
+// -------------------------------------------------------------
 // Combined Scenario Hazard Evaluation
 // -------------------------------------------------------------
 
@@ -1179,6 +1314,7 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
   buildings: GeoJSON.FeatureCollection;
   buildingList: BuildingInventoryItem[];
   criticalInfrastructure: GeoJSON.FeatureCollection;
+  boreholes: GeoJSON.FeatureCollection;
   isochrones: GeoJSON.FeatureCollection;
   faultLines: GeoJSON.FeatureCollection;
   stations: GeoJSON.FeatureCollection;
@@ -1226,14 +1362,17 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
   // 4. Critical Infrastructure
   const criticalInfrastructure = await getCriticalInfrastructureData(localPga);
 
-  // 5. Isochrones
+  // 5. Geotechnical Boreholes
+  const boreholes = await fetchBoreholes(localPga);
+
+  // 6. Isochrones
   const isochrones = await getIsochronesData(36.160, 36.202);
 
-  // 6. MTA Faults & AFAD Stations
+  // 7. MTA Faults & AFAD Stations
   const faultLines = await getActiveFaultsData();
   const stations = await getStationsData();
 
-  // 7. Soil Liquefaction
+  // 8. Soil Liquefaction
   const liquefaction = await getLiquefactionData(localPga);
 
   const collapsedPercent = (buildingRes.collapsed / buildingRes.total) * 100;
@@ -1255,6 +1394,7 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
     buildings: buildingRes.geojson,
     buildingList: (buildingRes as any).buildingList || [],
     criticalInfrastructure,
+    boreholes,
     isochrones,
     faultLines,
     stations,

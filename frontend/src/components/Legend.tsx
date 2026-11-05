@@ -173,6 +173,19 @@ export const Legend: React.FC<LegendProps> = ({ visibility }) => {
               </div>
             </div>
           )}
+
+          {/* Boreholes Legend */}
+          {visibility.boreholes && (
+            <div className="legend-section">
+              <div className="legend-section-title">Jeoteknik Sondajlar</div>
+              <div className="legend-items">
+                <div className="legend-item">
+                  <span className="legend-swatch" style={{ background: '#14b8a6', borderRadius: '50%', border: '2px solid #ffffff' }}></span>
+                  <span className="legend-text">SK-01..06 Sondaj Kuyusu (30m)</span>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
