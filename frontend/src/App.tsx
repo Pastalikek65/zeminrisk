@@ -19,35 +19,9 @@ import {
   CustomSimulationParams,
 } from './types';
 import { Eye, Compass, Building, Activity, RotateCcw, Download, TrendingUp } from 'lucide-react';
+import { COMPREHENSIVE_BASEMAP_STYLE, BasemapMode } from './services/basemaps';
+import { BasemapSwitcher } from './components/BasemapSwitcher';
 import './App.css';
-
-// Sleek dark Carto basemap style
-const DARK_BASEMAP_STYLE: maplibregl.StyleSpecification = {
-  version: 8,
-  sources: {
-    'carto-dark': {
-      type: 'raster',
-      tiles: [
-        'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-        'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-        'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-        'https://d.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-      ],
-      tileSize: 256,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    },
-  },
-  layers: [
-    {
-      id: 'carto-dark-tiles',
-      type: 'raster',
-      source: 'carto-dark',
-      minzoom: 0,
-      maxzoom: 20,
-    },
-  ],
-};
 
 export const App: React.FC = () => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -56,6 +30,7 @@ export const App: React.FC = () => {
 
   // Application State
   const [activeScenario, setActiveScenario] = useState<EarthquakeScenario>(PRESET_SCENARIOS[0]);
+  const [basemapMode, setBasemapMode] = useState<BasemapMode>('hybrid');
   const [isLiveApi, setIsLiveApi] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [metrics, setMetrics] = useState<HazardMetrics | null>(null);
@@ -201,6 +176,25 @@ export const App: React.FC = () => {
     [updateMapData]
   );
 
+  const handleBasemapChange = useCallback((mode: BasemapMode) => {
+    setBasemapMode(mode);
+    const map = mapRef.current;
+    if (!map) return;
+    try {
+      map.setLayoutProperty('layer-base-dark', 'visibility', mode === 'dark' ? 'visible' : 'none');
+      map.setLayoutProperty('layer-base-topo', 'visibility', mode === 'topo' ? 'visible' : 'none');
+      map.setLayoutProperty(
+        'layer-base-satellite',
+        'visibility',
+        mode === 'satellite' || mode === 'hybrid' ? 'visible' : 'none'
+      );
+      map.setLayoutProperty('layer-base-roads', 'visibility', mode === 'hybrid' ? 'visible' : 'none');
+      map.setLayoutProperty('layer-base-labels', 'visibility', mode === 'hybrid' ? 'visible' : 'none');
+    } catch (err) {
+      console.warn('Basemap layer toggle error', err);
+    }
+  }, []);
+
   // Initialize MapLibre
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
@@ -208,11 +202,11 @@ export const App: React.FC = () => {
     // Centered on Antakya, SE Turkey [36.160, 36.202]
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
-      style: DARK_BASEMAP_STYLE,
+      style: COMPREHENSIVE_BASEMAP_STYLE,
       center: [36.160, 36.202],
-      zoom: 13.8,
-      pitch: 52,
-      bearing: -20,
+      zoom: 14.2,
+      pitch: 58,
+      bearing: -24,
       antialias: true,
       maxPitch: 85,
     });
@@ -392,32 +386,36 @@ export const App: React.FC = () => {
 
         const content = `
           <div class="popup-bld-header">
-            <span class="popup-bld-id">${props.building_id || 'Building Footprint'}</span>
+            <span class="popup-bld-id font-bold text-amber-300">${props.building_name || props.building_id || 'Bina Ayak İzi'}</span>
             <span class="hazard-badge ${gradeClass}">${props.damage_grade || 'Unknown'}</span>
           </div>
           <div class="popup-row">
-            <span>Typology:</span>
-            <span class="popup-val">${props.typology || 'RC Frame'}</span>
+            <span>Hasar Modu:</span>
+            <span class="popup-val text-xs text-rose-300 font-semibold">${props.failure_mode || 'Ağır Hasar'}</span>
           </div>
           <div class="popup-row">
-            <span>Height / Floors:</span>
-            <span class="popup-val">${props.height}m (${props.floors} fl)</span>
+            <span>Yapı Tipi:</span>
+            <span class="popup-val">${props.typology_label || props.typology || 'Betonarme Çerçeve'}</span>
           </div>
           <div class="popup-row">
-            <span>Occupants:</span>
-            <span class="popup-val">${props.occupancy}</span>
+            <span>Yükseklik:</span>
+            <span class="popup-val font-mono">${props.height}m (${props.floors} kat)</span>
           </div>
           <div class="popup-row">
-            <span>PGA Input:</span>
-            <span class="popup-val font-mono">${props.pga_g} g</span>
+            <span>Nüfus:</span>
+            <span class="popup-val">${props.occupancy} kişi</span>
           </div>
           <div class="popup-row">
-            <span>Collapse Probability:</span>
-            <span class="popup-val font-mono text-rose-400">${(props.p_collapse * 100).toFixed(1)}%</span>
+            <span>Zemin İvmesi:</span>
+            <span class="popup-val font-mono text-cyan-300">${props.pga_g} g</span>
           </div>
           <div class="popup-row">
-            <span>Est. Fatalities:</span>
-            <span class="popup-val font-mono text-red-500">${props.estimated_fatalities}</span>
+            <span>Göçme Riski:</span>
+            <span class="popup-val font-mono text-rose-400 font-bold">${((props.p_collapse_multihazard || props.p_collapse || 0) * 100).toFixed(1)}%</span>
+          </div>
+          <div class="popup-row">
+            <span>Tahmini Can Kaybı:</span>
+            <span class="popup-val font-mono text-red-500 font-bold">${props.estimated_fatalities}</span>
           </div>
         `;
 
@@ -814,8 +812,9 @@ export const App: React.FC = () => {
         />
       </aside>
 
-      {/* 4. Floating Right Panel: Legend & Details */}
+      {/* 4. Floating Right Panel: Basemap Switcher & Legend */}
       <aside className="gis-floating-right">
+        <BasemapSwitcher currentMode={basemapMode} onModeChange={handleBasemapChange} />
         <Legend visibility={layersVisibility} />
       </aside>
 

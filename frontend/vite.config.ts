@@ -9,11 +9,19 @@ export default defineConfig({
     host: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        target: 'http://localhost:8001',
+        changeOrigin: true,
+      },
+      '/collections': {
+        target: 'http://localhost:8001',
+        changeOrigin: true,
+      },
+      '/conformance': {
+        target: 'http://localhost:8001',
         changeOrigin: true,
       },
       '/healthz': {
-        target: 'http://localhost:8000',
+        target: 'http://localhost:8001',
         changeOrigin: true,
       },
     },

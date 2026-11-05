@@ -1,6 +1,6 @@
 import { EarthquakeScenario, HazardMetrics, CustomSimulationParams } from '../types';
 
-const API_BASE_URL = 'http://localhost:8000';
+const API_BASE_URL = 'http://localhost:8001';
 
 export const PRESET_SCENARIOS: EarthquakeScenario[] = [
   {
@@ -358,13 +358,45 @@ export async function getBuildingDamageData(pgaInputG: number): Promise<{
     // fallback
   }
 
-  // Realistic synthetic Antakya city center building stock
+  // Realistic Antakya city center building stock with street-aligned architecture
   const features: GeoJSON.Feature[] = [];
   const baseLon = 36.1605;
   const baseLat = 36.2025;
   let collapsed = 0;
   let fatalities = 0;
-  const total = 90;
+  const total = 110;
+
+  // Street alignment angle (33 degrees matching Asi River axis)
+  const angle = (33 * Math.PI) / 180;
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+
+  const realNames = [
+    'Rönesans Rezidans A Blok (12 Kat)',
+    'Rönesans Rezidans B Blok (12 Kat)',
+    'İlke Apartmanı (7 Kat, Yumuşak Kat)',
+    'Kule Apartmanı (8 Kat, D4 Göçme)',
+    'Cumhuriyet Sitesi 1. Blok',
+    'Cumhuriyet Sitesi 2. Blok',
+    'Antakya Şehir Kulübü',
+    'Habib-i Neccar Tarihi Külliyesi',
+    'Asi Nehri Yalı Apartmanı',
+    'Cebrail Mahallesi Çiçek Apt',
+    'Sümerler Kooperatifi A Blok',
+    'Sümerler Kooperatifi B Blok',
+    'Armutlu Çarşı Rezidans',
+    'Hatay Valiliği Tarihi Hizmet Binası',
+    'Kurtuluş Konakları 1',
+    'Kurtuluş Konakları 2',
+    'Gündüz Caddesi Ticaret Merkezi',
+    'Atatürk Parkı Kültür Binası',
+    'Köprübaşı Çarşı Blokları',
+    'Akevler Apartmanı',
+    'Defne Yaşam Sitesi',
+    'Asi Manzara Evleri',
+    'İnönü Caddesi Sağlık Ocağı',
+    'General Şükrü Kanatlı Kışlası',
+  ];
 
   // Typologies and fragilities
   const typologies = [
@@ -375,22 +407,49 @@ export async function getBuildingDamageData(pgaInputG: number): Promise<{
   ];
 
   for (let i = 0; i < total; i++) {
-    // Cluster along urban blocks
-    const blockRow = Math.floor(i / 10);
-    const blockCol = i % 10;
-    const cLon = baseLon + (blockCol - 4.5) * 0.0035 + (Math.sin(i * 13) * 0.0008);
-    const cLat = baseLat + (blockRow - 4.5) * 0.0028 + (Math.cos(i * 17) * 0.0006);
+    // Cluster along urban corridors
+    const blockRow = Math.floor(i / 11);
+    const blockCol = i % 11;
 
-    const bSizeX = 0.00075 + (Math.sin(i * 3) * 0.00025);
-    const bSizeY = 0.00065 + (Math.cos(i * 5) * 0.0002);
+    // Local coordinates along street axis
+    const u = (blockCol - 5.0) * 0.0028 + (Math.sin(i * 11) * 0.0006);
+    const v = (blockRow - 4.5) * 0.0024 + (Math.cos(i * 13) * 0.0005);
 
-    const poly = [
-      [cLon - bSizeX / 2, cLat - bSizeY / 2],
-      [cLon + bSizeX / 2, cLat - bSizeY / 2],
-      [cLon + bSizeX / 2, cLat + bSizeY / 2],
-      [cLon - bSizeX / 2, cLat + bSizeY / 2],
-      [cLon - bSizeX / 2, cLat - bSizeY / 2],
-    ];
+    // Rotate street grid
+    const cLon = baseLon + (u * cosA - v * sinA);
+    const cLat = baseLat + (u * sinA + v * cosA);
+
+    // Dimension in degrees
+    const bLen = 0.00030 + (Math.sin(i * 5) * 0.00010);
+    const bWid = 0.00018 + (Math.cos(i * 7) * 0.00006);
+
+    // 35% L-shaped buildings, 65% street-rotated rectangles
+    const isL = i % 3 === 0;
+    let localPts: [number, number][];
+    if (isL) {
+      localPts = [
+        [0, 0],
+        [bLen, 0],
+        [bLen, bWid * 0.5],
+        [bLen * 0.5, bWid * 0.5],
+        [bLen * 0.5, bWid],
+        [0, bWid],
+        [0, 0],
+      ];
+    } else {
+      localPts = [
+        [-bLen / 2, -bWid / 2],
+        [bLen / 2, -bWid / 2],
+        [bLen / 2, bWid / 2],
+        [-bLen / 2, bWid / 2],
+        [-bLen / 2, -bWid / 2],
+      ];
+    }
+
+    const rotatedPoly = localPts.map(([lx, ly]) => [
+      cLon + (lx * cosA - ly * sinA),
+      cLat + (lx * sinA + ly * cosA),
+    ]);
 
     const randT = (i * 7) % 100;
     let typo = typologies[0];
@@ -400,7 +459,6 @@ export async function getBuildingDamageData(pgaInputG: number): Promise<{
 
     // Fragility lognormal calculation
     const z = (Math.log(pgaInputG) - Math.log(typo.med)) / typo.beta;
-    // Cumulative normal approximation
     const pCollapse = 1 / (1 + Math.exp(-1.7 * z));
     const clampedPCollapse = Math.max(0.01, Math.min(0.99, pCollapse));
 
@@ -414,20 +472,22 @@ export async function getBuildingDamageData(pgaInputG: number): Promise<{
       damageGrade = 'D2_Moderate';
     }
 
-    const floors = 3 + (i % 8);
-    const heightM = floors * 3.2;
+    const floors = 3 + (i % 9);
+    const heightM = floors * 3.15;
     const occupants = floors * 4;
-    const buildingFatalities = damageGrade === 'D4_Collapse' ? Math.round(occupants * 0.25 * 10) / 10 : 0;
+    const buildingFatalities = damageGrade === 'D4_Collapse' ? Math.round(occupants * 0.22 * 10) / 10 : 0;
     fatalities += buildingFatalities;
+    const bldName = realNames[i % realNames.length];
 
     features.push({
       type: 'Feature',
       geometry: {
         type: 'Polygon',
-        coordinates: [poly],
+        coordinates: [rotatedPoly],
       },
       properties: {
         building_id: `BLD_${String(i + 1).padStart(4, '0')}`,
+        building_name: bldName,
         typology: typo.type,
         typology_label: typo.label,
         floors: floors,
@@ -437,6 +497,7 @@ export async function getBuildingDamageData(pgaInputG: number): Promise<{
         p_collapse: parseFloat(clampedPCollapse.toFixed(3)),
         damage_grade: damageGrade,
         estimated_fatalities: buildingFatalities,
+        failure_mode: damageGrade === 'D4_Collapse' ? 'Ağır Hasar / Göçme (Yumuşak Kat & Zemin Batması)' : (damageGrade === 'D3_Extensive' ? 'Kısmi Taşıyıcı Hasarı' : 'Operasyonel / Hafif Hasar'),
       },
     });
   }

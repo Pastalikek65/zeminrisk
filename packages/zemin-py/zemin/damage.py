@@ -313,24 +313,81 @@ def generate_sample_antakya_buildings(
     polygons = []
     typologies = []
     occupancies = []
+    heights = []
+    floors_list = []
+    names = []
 
-    for _ in range(count):
+    # Antakya urban street alignment angle (~33 degrees, matching Asi River NNW-SSE axis)
+    azimuth = math.radians(33.0)
+    cos_a, sin_a = math.cos(azimuth), math.sin(azimuth)
+
+    sample_names = [
+        "Rönesans Rezidans A Blok",
+        "Rönesans Rezidans B Blok",
+        "İlke Apartmanı (Yumuşak Kat)",
+        "Kule Apartmanı",
+        "Cumhuriyet Sitesi 1. Blok",
+        "Cumhuriyet Sitesi 2. Blok",
+        "Antakya Şehir Kulübü",
+        "Habib-i Neccar Tarihi Çarşısı",
+        "Asi Nehri Yalı Konutları",
+        "Cebrail Mahallesi Çiçek Apt",
+        "Sümerler Kooperatifi A Blok",
+        "Armutlu Çarşı Rezidans",
+        "Hatay Valiliği Ek Hizmet Binası",
+        "Kurtuluş Konakları",
+        "Gündüz Caddesi İş Merkezi",
+        "Atatürk Parkı Külliyesi",
+        "Köprübaşı Esnaf Blokları",
+        "Akevler Apartmanı",
+        "Defne Yaşam Sitesi",
+        "Asi Manzara Evleri",
+    ]
+
+    for i in range(count):
         bx = center_lon + rng.uniform(-radius_deg, radius_deg)
         by = center_lat + rng.uniform(-radius_deg, radius_deg)
-        size = rng.uniform(0.0001, 0.0004)
 
-        poly = Polygon(
-            [
-                (bx - size, by - size),
-                (bx + size, by - size),
-                (bx + size, by + size),
-                (bx - size, by + size),
-                (bx - size, by - size),
+        # Scale in degrees (1 degree lat ~ 111,000m, 1m ~ 9e-6 deg)
+        m_to_deg = 9.0e-6
+        length_m = rng.uniform(18.0, 38.0) * m_to_deg
+        width_m = rng.uniform(12.0, 24.0) * m_to_deg
+
+        # 35% L-shaped buildings, 65% street-aligned rotated rectangles
+        is_l_shaped = rng.random() < 0.35
+        if is_l_shaped:
+            cut_x = length_m * 0.5
+            cut_y = width_m * 0.5
+            local_pts = [
+                (0.0, 0.0),
+                (length_m, 0.0),
+                (length_m, cut_y),
+                (cut_x, cut_y),
+                (cut_x, width_m),
+                (0.0, width_m),
+                (0.0, 0.0),
             ]
-        )
-        polygons.append(poly)
+        else:
+            local_pts = [
+                (-length_m / 2, -width_m / 2),
+                (length_m / 2, -width_m / 2),
+                (length_m / 2, width_m / 2),
+                (-length_m / 2, width_m / 2),
+                (-length_m / 2, -width_m / 2),
+            ]
 
-        # Pre-2000 RC is predominant in historical districts
+        # Rotate by street azimuth and shift to centroid
+        rot_pts = [
+            (
+                bx + (lx * cos_a - ly * sin_a),
+                by + (lx * sin_a + ly * cos_a),
+            )
+            for lx, ly in local_pts
+        ]
+
+        polygons.append(Polygon(rot_pts))
+
+        # Typology distribution in Antakya historic district
         t_choice = rng.choice(
             [
                 BuildingTypology.RC_PRE_2000.value,
@@ -340,12 +397,20 @@ def generate_sample_antakya_buildings(
             p=[0.60, 0.25, 0.15],
         )
         typologies.append(t_choice)
-        occupancies.append(int(rng.integers(4, 30)))
+
+        floors = int(rng.integers(3, 11))
+        floors_list.append(floors)
+        heights.append(round(floors * 3.15, 1))
+        occupancies.append(int(floors * rng.integers(3, 6)))
+        names.append(sample_names[i % len(sample_names)])
 
     return gpd.GeoDataFrame(
         {
             "building_id": [f"BLD_{i + 1:04d}" for i in range(count)],
+            "building_name": names,
             "typology": typologies,
+            "floors": floors_list,
+            "height": heights,
             "occupancy": occupancies,
             "geometry": polygons,
         },
