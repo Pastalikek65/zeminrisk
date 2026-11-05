@@ -44,4 +44,3 @@ def test_calculate_tbdy2018_spectrum_plateau():
     plateau_points = [p for p in resp.points if resp.ta <= p.period_sec <= resp.tb]
     for p in plateau_points:
         assert pytest.approx(p.sa_e, rel=1e-3) == resp.sds
-

@@ -141,11 +141,13 @@ def calculate_tbdy2018_spectrum(
 
         ra = r_factor / i_factor if t > tb else 1.0 + ((r_factor / i_factor) - 1.0) * (t / tb)
         sa_r = sa_e / ra
-        points.append(SpectrumPoint(
-            period_sec=t,
-            sa_e=round(sa_e, 4),
-            sa_r=round(sa_r, 4),
-        ))
+        points.append(
+            SpectrumPoint(
+                period_sec=t,
+                sa_e=round(sa_e, 4),
+                sa_r=round(sa_r, 4),
+            )
+        )
 
     if t1 < ta:
         sa_e_demand = (0.4 + 0.6 * (t1 / ta)) * sds

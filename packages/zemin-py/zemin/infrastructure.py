@@ -191,28 +191,30 @@ def get_critical_infrastructure_geojson(current_pga_g: float = 1.05) -> dict[str
     features = []
     for fac in CRITICAL_FACILITIES:
         status_label, badge_class, disruption_prob = evaluate_facility_status(fac, current_pga_g)
-        features.append({
-            "type": "Feature",
-            "id": fac.id,
-            "geometry": {
-                "type": "Point",
-                "coordinates": [fac.lon, fac.lat],
-            },
-            "properties": {
-                "facility_id": fac.id,
-                "name": fac.name,
-                "facility_type": fac.facility_type,
-                "capacity": fac.capacity,
-                "seismic_design_code": fac.seismic_design_code,
-                "has_seismic_isolation": fac.has_seismic_isolation,
-                "vulnerability_index": fac.vulnerability_index,
-                "pga_damage_threshold_g": fac.pga_damage_threshold_g,
-                "current_pga_g": current_pga_g,
-                "status_label": status_label,
-                "badge_class": badge_class,
-                "disruption_probability": disruption_prob,
-            },
-        })
+        features.append(
+            {
+                "type": "Feature",
+                "id": fac.id,
+                "geometry": {
+                    "type": "Point",
+                    "coordinates": [fac.lon, fac.lat],
+                },
+                "properties": {
+                    "facility_id": fac.id,
+                    "name": fac.name,
+                    "facility_type": fac.facility_type,
+                    "capacity": fac.capacity,
+                    "seismic_design_code": fac.seismic_design_code,
+                    "has_seismic_isolation": fac.has_seismic_isolation,
+                    "vulnerability_index": fac.vulnerability_index,
+                    "pga_damage_threshold_g": fac.pga_damage_threshold_g,
+                    "current_pga_g": current_pga_g,
+                    "status_label": status_label,
+                    "badge_class": badge_class,
+                    "disruption_probability": disruption_prob,
+                },
+            }
+        )
 
     return {
         "type": "FeatureCollection",

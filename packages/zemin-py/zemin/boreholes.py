@@ -199,18 +199,20 @@ def generate_boreholes(pga_g: float = 1.05) -> list[BoreholeLog]:
 
             sum_di_vsi += thick / vs
 
-            layers.append(SoilLayer(
-                depth_top_m=top,
-                depth_bottom_m=bot,
-                soil_type=stype,
-                soil_symbol=sym,
-                spt_n60=n60,
-                vs_ms=vs,
-                unit_weight_kn_m3=gamma,
-                is_saturated=sat,
-                is_liquefiable=is_liq,
-                fs_liq=fs,
-            ))
+            layers.append(
+                SoilLayer(
+                    depth_top_m=top,
+                    depth_bottom_m=bot,
+                    soil_type=stype,
+                    soil_symbol=sym,
+                    spt_n60=n60,
+                    vs_ms=vs,
+                    unit_weight_kn_m3=gamma,
+                    is_saturated=sat,
+                    is_liquefiable=is_liq,
+                    fs_liq=fs,
+                )
+            )
 
         vs30 = round(30.0 / sum_di_vsi, 1)
 
@@ -232,21 +234,23 @@ def generate_boreholes(pga_g: float = 1.05) -> list[BoreholeLog]:
         else:
             lpi_cat = "Düşük / Sıvılaşma Riski Yok (LPI <= 5)"
 
-        boreholes.append(BoreholeLog(
-            id=str(b_raw["id"]),
-            name=str(b_raw["name"]),
-            location_desc=str(b_raw["location_desc"]),
-            lat=float(b_raw["lat"]),
-            lon=float(b_raw["lon"]),
-            elevation_m=float(b_raw["elevation_m"]),
-            groundwater_table_m=float(b_raw["gwl_m"]),
-            total_depth_m=30.0,
-            tbdy_site_class=site_class,
-            vs30_ms=vs30,
-            lpi_score=lpi_score,
-            lpi_hazard_category=lpi_cat,
-            layers=layers,
-        ))
+        boreholes.append(
+            BoreholeLog(
+                id=str(b_raw["id"]),
+                name=str(b_raw["name"]),
+                location_desc=str(b_raw["location_desc"]),
+                lat=float(b_raw["lat"]),
+                lon=float(b_raw["lon"]),
+                elevation_m=float(b_raw["elevation_m"]),
+                groundwater_table_m=float(b_raw["gwl_m"]),
+                total_depth_m=30.0,
+                tbdy_site_class=site_class,
+                vs30_ms=vs30,
+                lpi_score=lpi_score,
+                lpi_hazard_category=lpi_cat,
+                layers=layers,
+            )
+        )
 
     return boreholes
 
@@ -256,27 +260,29 @@ def get_boreholes_geojson(pga_g: float = 1.05) -> dict[str, Any]:
     bhs = generate_boreholes(pga_g=pga_g)
     features = []
     for b in bhs:
-        features.append({
-            "type": "Feature",
-            "id": b.id,
-            "geometry": {
-                "type": "Point",
-                "coordinates": [b.lon, b.lat],
-            },
-            "properties": {
-                "borehole_id": b.id,
-                "name": b.name,
-                "location_desc": b.location_desc,
-                "elevation_m": b.elevation_m,
-                "groundwater_table_m": b.groundwater_table_m,
-                "tbdy_site_class": b.tbdy_site_class,
-                "vs30_ms": b.vs30_ms,
-                "lpi_score": b.lpi_score,
-                "lpi_hazard_category": b.lpi_hazard_category,
-                "total_depth_m": b.total_depth_m,
-                "layers_count": len(b.layers),
-            },
-        })
+        features.append(
+            {
+                "type": "Feature",
+                "id": b.id,
+                "geometry": {
+                    "type": "Point",
+                    "coordinates": [b.lon, b.lat],
+                },
+                "properties": {
+                    "borehole_id": b.id,
+                    "name": b.name,
+                    "location_desc": b.location_desc,
+                    "elevation_m": b.elevation_m,
+                    "groundwater_table_m": b.groundwater_table_m,
+                    "tbdy_site_class": b.tbdy_site_class,
+                    "vs30_ms": b.vs30_ms,
+                    "lpi_score": b.lpi_score,
+                    "lpi_hazard_category": b.lpi_hazard_category,
+                    "total_depth_m": b.total_depth_m,
+                    "layers_count": len(b.layers),
+                },
+            }
+        )
 
     return {
         "type": "FeatureCollection",

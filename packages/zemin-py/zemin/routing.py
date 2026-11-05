@@ -282,8 +282,7 @@ class DisasterRoadGraph:
 
         freqs = {k: round(v / n_success, 4) for k, v in path_counts.items()}
         criticality = {
-            f"{u}->{v}": round(count / n_success, 4)
-            for (u, v), count in edge_traversals.items()
+            f"{u}->{v}": round(count / n_success, 4) for (u, v), count in edge_traversals.items()
         }
 
         return StochasticPathResult(

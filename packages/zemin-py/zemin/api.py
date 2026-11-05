@@ -3,7 +3,7 @@
 import math
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -620,16 +620,12 @@ class TbdySpectrumRequest(BaseModel):
     ss: float = Field(
         default=1.50, ge=0.0, le=4.0, description="Short-period map spectral acceleration Ss"
     )
-    s1: float = Field(
-        default=0.45, ge=0.0, le=2.0, description="1.0s map spectral acceleration S1"
-    )
+    s1: float = Field(default=0.45, ge=0.0, le=2.0, description="1.0s map spectral acceleration S1")
     site_class: Literal["ZA", "ZB", "ZC", "ZD", "ZE"] = "ZD"
     r_factor: float = Field(
         default=7.0, ge=1.0, le=10.0, description="Structural behavior factor R"
     )
-    i_factor: float = Field(
-        default=1.0, ge=1.0, le=1.5, description="Building importance factor I"
-    )
+    i_factor: float = Field(default=1.0, ge=1.0, le=1.5, description="Building importance factor I")
     building_height_m: float = Field(
         default=24.0, ge=2.0, le=200.0, description="Building height in meters"
     )
@@ -658,7 +654,7 @@ async def calculate_spectrum_endpoint(req: TbdySpectrumRequest) -> dict[str, Any
 @app.get("/api/v1/infrastructure/critical")
 @app.get("/collections/critical-infrastructure/items")
 async def get_critical_infrastructure_endpoint(
-    current_pga_g: float = Query(default=1.05, ge=0.0, le=3.0)
+    current_pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
 ) -> dict[str, Any]:
     """Return critical hospitals, fire stations, bridges and shelters with status."""
     from zemin.infrastructure import get_critical_infrastructure_geojson
@@ -699,7 +695,7 @@ async def get_scenarios_catalog_endpoint() -> list[dict[str, Any]]:
 @app.get("/api/v1/geotech/boreholes")
 @app.get("/collections/boreholes/items")
 async def get_boreholes_endpoint(
-    current_pga_g: float = Query(default=1.05, ge=0.0, le=3.0)
+    current_pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
 ) -> dict[str, Any]:
     """Return geotechnical borehole locations as standard OGC GeoJSON FeatureCollection."""
     from zemin.boreholes import get_boreholes_geojson
@@ -744,3 +740,79 @@ async def compute_wavefront_endpoint(req: WavePropagationRequest) -> dict[str, A
     return state.model_dump()
 
 
+@app.get("/api/v1/seismic/live-events")
+async def get_live_seismic_events_endpoint() -> dict[str, Any]:
+    """Fetch live real-time or verified Anatolian earthquakes with early warning metrics."""
+    from zemin.live_seismic import fetch_live_or_catalog_events
+
+    events = fetch_live_or_catalog_events()
+    return {"count": len(events), "events": events}
+
+
+@app.get("/api/v1/scenarios/comparison-matrix")
+async def get_scenario_matrix_endpoint() -> dict[str, Any]:
+    """Side-by-side benchmark earthquake scenario comparative impact matrix."""
+    from zemin.scenario_matrix import get_scenario_comparison_matrix
+
+    return get_scenario_comparison_matrix()
+
+
+@app.get("/api/v1/export/damage.geojson")
+async def export_damage_geojson_endpoint(
+    pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
+) -> dict[str, Any]:
+    """Download full building stock damage assessment as RFC 7946 GeoJSON."""
+    from zemin.export_engine import export_building_damage_geojson
+
+    return export_building_damage_geojson(pga_g=pga_g)
+
+
+@app.get("/api/v1/export/boreholes.geojson")
+async def export_boreholes_geojson_endpoint() -> dict[str, Any]:
+    """Download geotechnical boreholes as RFC 7946 GeoJSON."""
+    from zemin.export_engine import export_boreholes_geojson
+
+    return export_boreholes_geojson()
+
+
+@app.get("/api/v1/export/critical-facilities.geojson")
+async def export_critical_facilities_geojson_endpoint(
+    pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
+) -> dict[str, Any]:
+    """Download critical infrastructure lifelines as RFC 7946 GeoJSON."""
+    from zemin.export_engine import export_critical_facilities_geojson
+
+    return export_critical_facilities_geojson(pga_g=pga_g)
+
+
+@app.get("/api/v1/export/disaster-summary.csv")
+async def export_disaster_csv_endpoint(
+    pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
+) -> Response:
+    """Download neighborhood disaster, rubble, and shelter matrix as CSV."""
+    from zemin.export_engine import export_neighborhood_disaster_csv
+
+    csv_content = export_neighborhood_disaster_csv(pga_g=pga_g)
+    filename = f"zeminrisk_disaster_summary_{pga_g:.2f}g.csv"
+    return Response(
+        content=csv_content,
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+@app.get("/api/v1/export/scenario-pack.zip")
+async def export_scenario_zip_endpoint(
+    pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
+) -> Response:
+    """Download complete multi-layer GIS package bundle as ZIP archive."""
+    from zemin.export_engine import create_scenario_zip_bundle
+
+    zip_bytes = create_scenario_zip_bundle(pga_g=pga_g)
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f"attachment; filename=zeminrisk_gis_bundle_{pga_g:.2f}g.zip"
+        },
+    )

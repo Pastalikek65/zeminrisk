@@ -21,6 +21,9 @@ import { TransectProfileModal } from './components/TransectProfileModal';
 import { BoreholeModal } from './components/BoreholeModal';
 import { WavePropagationPlayer } from './components/WavePropagationPlayer';
 import { EvacuationRouteDrawer } from './components/EvacuationRouteDrawer';
+import { LiveSeismicDrawer } from './components/LiveSeismicDrawer';
+import { ExportDataModal } from './components/ExportDataModal';
+import { ScenarioCompareModal } from './components/ScenarioCompareModal';
 import {
   PRESET_SCENARIOS,
   loadScenarioData,
@@ -33,6 +36,7 @@ import {
   CustomSimulationParams,
   BuildingInventoryItem,
   WavePropagationState,
+  LiveSeismicEvent,
 } from './types';
 import {
   Building,
@@ -113,6 +117,10 @@ export const App: React.FC = () => {
   const [isTransectModalOpen, setIsTransectModalOpen] = useState<boolean>(false);
   const [isEvacuationDrawerOpen, setIsEvacuationDrawerOpen] = useState<boolean>(false);
   const [isWavePlayerOpen, setIsWavePlayerOpen] = useState<boolean>(false);
+  const [isLiveSeismicOpen, setIsLiveSeismicOpen] = useState<boolean>(false);
+  const [isExportModalOpen, setIsExportModalOpen] = useState<boolean>(false);
+  const [isCompareModalOpen, setIsCompareModalOpen] = useState<boolean>(false);
+  const [is3dTerrainActive, setIs3dTerrainActive] = useState<boolean>(false);
 
   // Selected Entities
   const [selectedBuilding, setSelectedBuilding] = useState<BuildingInventoryItem | null>(null);
@@ -484,6 +492,80 @@ export const App: React.FC = () => {
     },
     []
   );
+
+  // Live Seismic Event Simulator Trigger
+  const handleLiveEventSelect = useCallback(
+    (ev: LiveSeismicEvent) => {
+      const matchingPreset = PRESET_SCENARIOS.find(
+        (s) => s.name.toLowerCase().includes(ev.title.toLowerCase())
+      );
+      if (matchingPreset) {
+        setActiveScenario(matchingPreset);
+        runScenario(matchingPreset, ev.expected_antakya_pga_g);
+      } else {
+        const customScen: EarthquakeScenario = {
+          id: 'custom',
+          name: ev.title,
+          shortName: `M${ev.magnitude.toFixed(1)} ${ev.region.split(' ')[0]}`,
+          magnitude: ev.magnitude,
+          depthKm: ev.depth_km,
+          epicenter: [ev.longitude, ev.latitude],
+          faultMechanism: 'strike-slip',
+          description: `${ev.source} - ${ev.region}. Beklenen Antakya İvmesi: ${ev.expected_antakya_pga_g}g`,
+        };
+        setActiveScenario(customScen);
+        runScenario(customScen, ev.expected_antakya_pga_g);
+      }
+      setIsLiveSeismicOpen(false);
+    },
+    [runScenario]
+  );
+
+  // Scenario Selection by ID from Comparison Matrix
+  const handleSelectScenarioById = useCallback(
+    (scId: string) => {
+      let targetSc = PRESET_SCENARIOS.find((s) => s.id === scId);
+      if (!targetSc) {
+        if (scId === 'pazarcik-77') {
+          targetSc = PRESET_SCENARIOS.find((s) => s.id === 'pazarcik');
+        } else if (scId === 'elbistan-76') {
+          targetSc = PRESET_SCENARIOS.find((s) => s.id === 'elbistan');
+        } else if (scId === 'defne-64') {
+          targetSc = PRESET_SCENARIOS.find((s) => s.id === 'defne');
+        } else if (scId === 'samandag-68') {
+          targetSc = PRESET_SCENARIOS.find((s) => s.id === 'custom');
+        }
+      }
+      if (targetSc) {
+        setActiveScenario(targetSc);
+        runScenario(targetSc);
+      }
+    },
+    [runScenario]
+  );
+
+  // Toggle 3D Terrain & Hillshading
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    try {
+      if (map.getSource('terrain-dem-source')) {
+        if (is3dTerrainActive) {
+          (map as any).setTerrain({ source: 'terrain-dem-source', exaggeration: 1.5 });
+          if (map.getLayer('terrain-hillshade')) {
+            map.setLayoutProperty('terrain-hillshade', 'visibility', 'visible');
+          }
+        } else {
+          (map as any).setTerrain(null);
+          if (map.getLayer('terrain-hillshade')) {
+            map.setLayoutProperty('terrain-hillshade', 'visibility', 'none');
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to toggle terrain:', e);
+    }
+  }, [is3dTerrainActive]);
 
   // Initialize MapLibre
   useEffect(() => {
@@ -997,6 +1079,31 @@ export const App: React.FC = () => {
         },
       });
 
+      // 3D Terrain DEM & Hillshade Source
+      try {
+        map.addSource('terrain-dem-source', {
+          type: 'raster-dem',
+          tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+          tileSize: 256,
+          encoding: 'terrarium',
+          maxzoom: 15,
+        });
+
+        map.addLayer({
+          id: 'terrain-hillshade',
+          type: 'hillshade',
+          source: 'terrain-dem-source',
+          layout: { visibility: 'none' },
+          paint: {
+            'hillshade-exaggeration': 0.7,
+            'hillshade-shadow-color': '#090d16',
+            'hillshade-highlight-color': '#ffffff',
+          },
+        });
+      } catch (err) {
+        console.warn('Terrain DEM initialization deferred:', err);
+      }
+
       // 9. MTA Active Fault Lines
       map.addSource('faults-source', {
         type: 'geojson',
@@ -1282,6 +1389,11 @@ export const App: React.FC = () => {
         onToggleWavePlayer={() => setIsWavePlayerOpen(!isWavePlayerOpen)}
         isWavePlayerActive={isWavePlayerOpen}
         onOpenEvacuation={() => setIsEvacuationDrawerOpen(true)}
+        onOpenLiveSeismic={() => setIsLiveSeismicOpen(true)}
+        onOpenCompare={() => setIsCompareModalOpen(true)}
+        onOpenExport={() => setIsExportModalOpen(true)}
+        onToggleTerrain={() => setIs3dTerrainActive((prev) => !prev)}
+        isTerrainActive={is3dTerrainActive}
       />
 
       {/* 2. Top-Center Live Metrics Panel */}
@@ -1449,7 +1561,28 @@ export const App: React.FC = () => {
         onApplyRoute={handleApplyEvacuationRoute}
       />
 
-      {/* 15. Interactive MapLibre WebGL Viewport */}
+      {/* 15. Real-Time Seismicity & Early Warning Drawer */}
+      <LiveSeismicDrawer
+        isOpen={isLiveSeismicOpen}
+        onClose={() => setIsLiveSeismicOpen(false)}
+        onSelectEventForSimulation={handleLiveEventSelect}
+      />
+
+      {/* 16. Comprehensive GIS Data Export Hub Modal */}
+      <ExportDataModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        currentPga={metrics?.maxPga ?? 1.05}
+      />
+
+      {/* 17. Multi-Scenario Benchmark Sensitivity Comparison Modal */}
+      <ScenarioCompareModal
+        isOpen={isCompareModalOpen}
+        onClose={() => setIsCompareModalOpen(false)}
+        onSelectScenario={handleSelectScenarioById}
+      />
+
+      {/* 18. Interactive MapLibre WebGL Viewport */}
       <div ref={mapContainerRef} className="map-viewport" />
     </div>
   );

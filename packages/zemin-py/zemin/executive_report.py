@@ -101,9 +101,8 @@ def generate_executive_disaster_report(
     # Direct economic replacement cost
     replacement_rate_try = 28_000.0
     usd_rate = 34.20
-    loss_try = (
-        (collapsed_area * replacement_rate_try)
-        + (extensive_area * replacement_rate_try * 0.5)
+    loss_try = (collapsed_area * replacement_rate_try) + (
+        extensive_area * replacement_rate_try * 0.5
     )
     loss_usd = loss_try / usd_rate
 
@@ -129,8 +128,7 @@ def generate_executive_disaster_report(
             estimated_trapped=int(total_fatalities * 1.8),
             heavy_machinery_required=32,
             recommended_action=(
-                "Akustik dinleme, termal kamera ile canlı arama ve hidrolik kesici "
-                "konuşlandırması."
+                "Akustik dinleme, termal kamera ile canlı arama ve hidrolik kesici konuşlandırması."
             ),
         ),
         SarPriorityZone(
@@ -142,8 +140,7 @@ def generate_executive_disaster_report(
             estimated_trapped=int(total_fatalities * 0.9),
             heavy_machinery_required=18,
             recommended_action=(
-                "Dar sokaklar nedeniyle hafif arama kurtarma timleri ve mini "
-                "ekskavatör sevki."
+                "Dar sokaklar nedeniyle hafif arama kurtarma timleri ve mini ekskavatör sevki."
             ),
         ),
         SarPriorityZone(
@@ -155,8 +152,7 @@ def generate_executive_disaster_report(
             estimated_trapped=int(total_fatalities * 0.5),
             heavy_machinery_required=12,
             recommended_action=(
-                "Gaz kaçağı kontrolü, ikincil yangın önleme ve çadır kente tahliye "
-                "koridoru açma."
+                "Gaz kaçağı kontrolü, ikincil yangın önleme ve çadır kente tahliye koridoru açma."
             ),
         ),
     ]

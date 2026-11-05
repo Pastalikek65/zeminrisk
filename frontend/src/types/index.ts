@@ -210,3 +210,48 @@ export interface WavePropagationState {
   instantaneous_station_velocity_cms: number;
   waveform_trace: WaveformSample[];
 }
+
+export interface LiveSeismicEvent {
+  id: string;
+  title: string;
+  magnitude: number;
+  depth_km: number;
+  latitude: number;
+  longitude: number;
+  time_iso: string;
+  source: string;
+  region: string;
+  distance_to_antakya_km: number;
+  travel_time_p_sec: number;
+  travel_time_s_sec: number;
+  early_warning_lead_time_sec: number;
+  expected_antakya_pga_g: number;
+  expected_mmi: string;
+  alert_level: 'CRITICAL' | 'WARNING' | 'ADVISORY' | 'INFO';
+  alert_description: string;
+  alert_color: string;
+}
+
+export interface ScenarioComparisonItem {
+  scenario_id: string;
+  scenario_name: string;
+  magnitude: number;
+  distance_km: number;
+  pga_g: number;
+  pgv_cm_s: number;
+  insar_dpm_mean_cm: number;
+  liquefaction_area_km2: number;
+  total_buildings: number;
+  collapsed_buildings_d4: number;
+  collapsed_ratio_pct: number;
+  severe_damaged_d3: number;
+  debris_volume_m3: number;
+  debris_weight_tons: number;
+  displaced_persons: number;
+  required_tents_containers: number;
+  estimated_fatalities: number;
+  estimated_injuries: number;
+  road_blockage_km: number;
+  description: string;
+}
+

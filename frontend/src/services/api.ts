@@ -8,6 +8,8 @@ import {
   Tbdy2018SpectrumResponse,
   BoreholeLog,
   WavePropagationState,
+  LiveSeismicEvent,
+  ScenarioComparisonItem,
 } from '../types';
 
 const API_BASE_URL = 'http://localhost:8001';
@@ -1403,3 +1405,55 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
     isLiveApi: isLive,
   };
 }
+
+export async function getLiveSeismicEvents(): Promise<LiveSeismicEvent[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/seismic/live-events`);
+    if (res.ok) {
+      const data = await res.json();
+      return data.events || [];
+    }
+  } catch {
+    // fallback gracefully
+  }
+  return [];
+}
+
+export async function getScenarioComparisonMatrix(): Promise<{
+  benchmark_count: number;
+  target_region: string;
+  comparisons: ScenarioComparisonItem[];
+}> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/scenarios/comparison-matrix`);
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return {
+    benchmark_count: 0,
+    target_region: 'Antakya Havzası',
+    comparisons: [],
+  };
+}
+
+export function getExportDownloadUrl(
+  type: 'damage' | 'boreholes' | 'facilities' | 'csv' | 'zip',
+  pgaG: number = 1.05
+): string {
+  switch (type) {
+    case 'damage':
+      return `${API_BASE_URL}/api/v1/export/damage.geojson?pga_g=${pgaG}`;
+    case 'boreholes':
+      return `${API_BASE_URL}/api/v1/export/boreholes.geojson`;
+    case 'facilities':
+      return `${API_BASE_URL}/api/v1/export/critical-facilities.geojson?pga_g=${pgaG}`;
+    case 'csv':
+      return `${API_BASE_URL}/api/v1/export/disaster-summary.csv?pga_g=${pgaG}`;
+    case 'zip':
+      return `${API_BASE_URL}/api/v1/export/scenario-pack.zip?pga_g=${pgaG}`;
+  }
+}
+

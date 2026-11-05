@@ -70,8 +70,8 @@ def generate_synthetic_station_waveform(
             )
             pulse_freq = 0.8  # Hz (soil resonant frequency in Asi basin)
             accel += pga_gal * pulse_envelope * math.cos(2.0 * math.pi * pulse_freq * tau_s)
-            accel += 0.35 * pga_gal * math.exp(-0.12 * tau_s) * math.sin(
-                2.0 * math.pi * 2.8 * tau_s
+            accel += (
+                0.35 * pga_gal * math.exp(-0.12 * tau_s) * math.sin(2.0 * math.pi * 2.8 * tau_s)
             )
 
         # 3. Surface Waves (Dispersive, long period coda)
