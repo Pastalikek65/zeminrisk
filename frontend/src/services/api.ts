@@ -19,6 +19,12 @@ import {
   SoilRemediationTechniqueData,
   RemediatedBoreholeData,
   UsarIncidentBoardData,
+  ShmStationData,
+  ShmTelemetryDetailData,
+  ShmNetworkSummaryData,
+  SyntheticBoreholeProfileData,
+  FenceDiagramResultData,
+  ShelterOptimizationPlanData,
 } from '../types';
 
 const API_BASE_URL = 'http://localhost:8001';
@@ -1327,6 +1333,7 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
   criticalInfrastructure: GeoJSON.FeatureCollection;
   boreholes: GeoJSON.FeatureCollection;
   utilities: GeoJSON.FeatureCollection;
+  usarOperations: GeoJSON.FeatureCollection;
   isochrones: GeoJSON.FeatureCollection;
   faultLines: GeoJSON.FeatureCollection;
   stations: GeoJSON.FeatureCollection;
@@ -1380,6 +1387,13 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
   // 5b. Underground Utility Lifelines Network (Water & Gas)
   const utilities = await fetchUtilitiesNetwork(localPga);
 
+  // 5c. INSARAG / AFAD USAR Operations and Acoustic Pings
+  const rawUsar = await getUsarIncidentGeoJson(localPga);
+  const usarOperations: GeoJSON.FeatureCollection = rawUsar || {
+    type: 'FeatureCollection',
+    features: [],
+  };
+
   // 6. Isochrones
   const isochrones = await getIsochronesData(36.160, 36.202);
 
@@ -1411,6 +1425,7 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
     criticalInfrastructure,
     boreholes,
     utilities,
+    usarOperations,
     isochrones,
     faultLines,
     stations,
@@ -1662,6 +1677,106 @@ export async function getUsarIncidentBoard(
 ): Promise<UsarIncidentBoardData | null> {
   try {
     const res = await fetch(`${API_BASE_URL}/api/v1/sar/incident-board?pga_g=${pgaG}`);
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function getUsarIncidentGeoJson(
+  pgaG: number = 1.05
+): Promise<GeoJSON.FeatureCollection | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/sar/incident-geojson?pga_g=${pgaG}`);
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function getShmStations(pgaG: number = 1.05): Promise<ShmStationData[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/shm/stations?pga_g=${pgaG}`);
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return [];
+}
+
+export async function getShmNetworkSummary(pgaG: number = 1.05): Promise<ShmNetworkSummaryData | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/shm/summary?pga_g=${pgaG}`);
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export const getShmSummary = getShmNetworkSummary;
+
+export async function getShmTelemetry(
+  stationId: string,
+  pgaG: number = 1.05
+): Promise<ShmTelemetryDetailData | null> {
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/shm/telemetry/${encodeURIComponent(stationId)}?pga_g=${pgaG}`
+    );
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function getStratigraphyProfile(
+  lat: number = 36.202,
+  lon: number = 36.160
+): Promise<SyntheticBoreholeProfileData | null> {
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/geotech/stratigraphy/profile?lat=${lat}&lon=${lon}`
+    );
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function getStratigraphyFence(): Promise<FenceDiagramResultData | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/geotech/stratigraphy/3d-fence`);
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function getShelterOptimization(
+  pgaG: number = 1.05
+): Promise<ShelterOptimizationPlanData | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/shelter/optimization?pga_g=${pgaG}`);
     if (res.ok) {
       return await res.json();
     }

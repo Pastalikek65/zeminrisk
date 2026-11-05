@@ -34,6 +34,8 @@ export interface LayerVisibility {
   criticalInfrastructure: boolean;
   boreholes: boolean;
   utilities: boolean;
+  usarOperations?: boolean;
+  shmSensors?: boolean;
 }
 
 export interface CustomSimulationParams {
@@ -489,6 +491,150 @@ export interface UsarIncidentBoardData {
   };
   sectors: UsarSectorOperationsData[];
   squads: UsarSquadData[];
+}
+
+// -------------------------------------------------------------
+// Enterprise v5: Structural Health Monitoring (SHM) Types
+// -------------------------------------------------------------
+export interface ShmStationData {
+  station_id: string;
+  name: string;
+  structure_type: string;
+  floors: number;
+  coordinates: [number, number];
+  sensor_model: string;
+  baseline_frequency_hz: number;
+  current_frequency_hz: number;
+  frequency_drop_pct: number;
+  stiffness_retention_pct: number;
+  ground_pga_g: number;
+  roof_pfa_g: number;
+  roof_amplification_factor: number;
+  max_idr_pct: number;
+  safety_tag: 'GREEN_TAG' | 'YELLOW_TAG' | 'RED_TAG';
+  status_tr: string;
+  requires_evacuation: boolean;
+  last_telemetry_timestamp: string;
+}
+
+export interface ShmWaveformSampleData {
+  time_sec: number;
+  ground_acc_g: number;
+  roof_acc_g: number;
+}
+
+export interface ShmFftPointData {
+  frequency_hz: number;
+  baseline_psd: number;
+  current_psd: number;
+}
+
+export interface ShmTelemetryDetailData {
+  station: ShmStationData;
+  waveform: ShmWaveformSampleData[];
+  fft_spectrum: ShmFftPointData[];
+  engineering_notes: string[];
+}
+
+export interface ShmNetworkSummaryData {
+  total_instrumented_structures: number;
+  green_tag_count: number;
+  yellow_tag_count: number;
+  red_tag_count: number;
+  avg_frequency_drop_pct: number;
+  highest_pfa_station: string;
+  highest_pfa_value_g: number;
+  network_health_pct: number;
+}
+
+// -------------------------------------------------------------
+// Enterprise v5: 3D Geotechnical Stratigraphy & Resonance Types
+// -------------------------------------------------------------
+export interface StratigraphyLayerData {
+  layer_name: string;
+  geological_code: string;
+  depth_top_m: number;
+  depth_bottom_m: number;
+  thickness_m: number;
+  vs_ms: number;
+  spt_n60: number;
+  soil_class_tbdy: string;
+  color_hex: string;
+  description: string;
+}
+
+export interface SyntheticBoreholeProfileData {
+  latitude: number;
+  longitude: number;
+  ground_elevation_m: number;
+  groundwater_table_m: number;
+  bedrock_depth_m: number;
+  alluvium_thickness_m: number;
+  average_vs_alluvium_ms: number;
+  site_resonance_period_t0_sec: number;
+  site_fundamental_frequency_f0_hz: number;
+  tbdy_soil_class: string;
+  double_resonance_critical_floors: number[];
+  layers: StratigraphyLayerData[];
+}
+
+export interface FenceProfilePointData {
+  station_name: string;
+  coordinates: [number, number];
+  distance_along_transect_m: number;
+  groundwater_m: number;
+  bedrock_depth_m: number;
+  layers: StratigraphyLayerData[];
+}
+
+export interface FenceDiagramResultData {
+  transect_id: string;
+  name: string;
+  total_length_m: number;
+  stations: FenceProfilePointData[];
+  engineering_insights: string[];
+}
+
+// -------------------------------------------------------------
+// Enterprise v5: Emergency Evacuation & Shelter Allocation Types
+// -------------------------------------------------------------
+export interface ShelterCampData {
+  camp_id: string;
+  name: string;
+  location_type: string;
+  coordinates: [number, number];
+  total_capacity_people: number;
+  tent_container_count: number;
+  current_assigned_people: number;
+  occupancy_pct: number;
+  remaining_capacity_people: number;
+  field_hospital_beds: number;
+  potable_water_tanks_m3: number;
+  generator_kva: number;
+  status: string;
+}
+
+export interface AllocationAssignmentData {
+  neighborhood_id: string;
+  neighborhood_name: string;
+  assigned_camp_id: string;
+  assigned_camp_name: string;
+  allocated_people: number;
+  straight_line_dist_km: number;
+  est_walking_time_mins: number;
+  debris_risk_penalty: number;
+}
+
+export interface ShelterOptimizationPlanData {
+  total_displaced_population: number;
+  total_camp_capacity: number;
+  global_occupancy_pct: number;
+  unassigned_deficit_people: number;
+  daily_potable_water_liters_needed: number;
+  daily_food_rations_needed: number;
+  camps: ShelterCampData[];
+  assignments: AllocationAssignmentData[];
+  critical_warnings: string[];
 }
 
 

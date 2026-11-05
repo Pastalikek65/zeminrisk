@@ -200,3 +200,94 @@ def get_usar_incident_board(pga_g: float = 1.05) -> dict[str, Any]:
         "sectors": [s.model_dump() for s in sectors],
         "squads": [sq.model_dump() for sq in squads],
     }
+
+
+def get_usar_geojson(pga_g: float = 1.05) -> dict[str, Any]:
+    """Return GeoJSON FeatureCollection of USAR command posts and acoustic detection zones."""
+    board = get_usar_incident_board(pga_g)
+    features: list[dict[str, Any]] = []
+
+    # Sector Command Post Points
+    for sec in board["sectors"]:
+        features.append({
+            "type": "Feature",
+            "geometry": {
+                "type": "Point",
+                "coordinates": sec["coordinates"],
+            },
+            "properties": {
+                "id": sec["sector_id"],
+                "name": sec["name"],
+                "type": "SECTOR_HQ",
+                "priority": sec["priority_level"],
+                "collapsed_structures": sec["collapsed_structures"],
+                "acoustic_signals": sec["confirmed_acoustic_signals"],
+                "rescued_alive": sec["rescued_alive_count"],
+                "cranes": sec["cranes_on_site"],
+                "coverage_pct": sec["drone_thermal_coverage_pct"],
+                "marker_color": (
+                    "#ef4444"
+                    if sec["priority_level"] == "IMMEDIATE_LIFE_SAFETY"
+                    else "#f59e0b"
+                ),
+            },
+        })
+
+    # Individual Acoustic Geophone Hit Points (Sonar targets for live rescue)
+    geophone_locations = [
+        {
+            "id": "GEO-01",
+            "name": "Cebrail Ses Alımı #1",
+            "lon": 36.1528,
+            "lat": 36.2084,
+            "depth_m": 4.2,
+            "sector": "Cebrail",
+        },
+        {
+            "id": "GEO-02",
+            "name": "Cebrail Ses Alımı #2",
+            "lon": 36.1515,
+            "lat": 36.2076,
+            "depth_m": 2.8,
+            "sector": "Cebrail",
+        },
+        {
+            "id": "GEO-03",
+            "name": "Emek Koridoru Dinleme #1",
+            "lon": 36.1475,
+            "lat": 36.2015,
+            "depth_m": 3.5,
+            "sector": "Emek",
+        },
+        {
+            "id": "GEO-04",
+            "name": "Odabaşı Enkaz Dinleme",
+            "lon": 36.1576,
+            "lat": 36.2275,
+            "depth_m": 5.1,
+            "sector": "Odabaşı",
+        },
+    ]
+
+    for geo in geophone_locations:
+        features.append({
+            "type": "Feature",
+            "geometry": {
+                "type": "Point",
+                "coordinates": [geo["lon"], geo["lat"]],
+            },
+            "properties": {
+                "id": geo["id"],
+                "name": geo["name"],
+                "type": "ACOUSTIC_SIGNAL",
+                "depth_m": geo["depth_m"],
+                "sector": geo["sector"],
+                "status": "CANLI_SES_TESPITI",
+                "marker_color": "#06b6d4",
+            },
+        })
+
+    return {
+        "type": "FeatureCollection",
+        "features": features,
+    }

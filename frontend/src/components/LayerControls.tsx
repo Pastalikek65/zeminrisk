@@ -1,6 +1,6 @@
 import React from 'react';
 import { LayerVisibility } from '../types';
-import { Layers, Eye, EyeOff, Boxes, Activity, Satellite, Route, Zap, Radio, Droplets, HeartPulse, Disc, Network } from 'lucide-react';
+import { Layers, Eye, EyeOff, Boxes, Activity, Satellite, Route, Zap, Radio, Droplets, HeartPulse, Disc, Network, Cpu } from 'lucide-react';
 
 interface LayerControlsProps {
   visibility: LayerVisibility;
@@ -255,6 +255,52 @@ export const LayerControls: React.FC<LayerControlsProps> = ({
           </div>
           <button className="layer-visibility-toggle">
             {visibility.utilities ? (
+              <Eye size={16} className="text-cyan-400" />
+            ) : (
+              <EyeOff size={16} className="text-gray-500" />
+            )}
+          </button>
+        </div>
+
+        {/* Layer 11: INSARAG / AFAD USAR Operations */}
+        <div
+          className={`layer-item ${visibility.usarOperations ? 'layer-active' : 'layer-inactive'}`}
+          onClick={() => onToggle('usarOperations')}
+        >
+          <div className="layer-left">
+            <div className="layer-icon-badge bg-red-500/10 text-red-400">
+              <HeartPulse size={15} />
+            </div>
+            <div className="layer-info">
+              <div className="layer-name">Arama Kurtarma (USAR & Akustik)</div>
+              <div className="layer-meta-desc">Canlı Dinleme & Sektör Komuta Noktaları</div>
+            </div>
+          </div>
+          <button className="layer-visibility-toggle">
+            {visibility.usarOperations ? (
+              <Eye size={16} className="text-cyan-400" />
+            ) : (
+              <EyeOff size={16} className="text-gray-500" />
+            )}
+          </button>
+        </div>
+
+        {/* Layer 12: Structural Health Monitoring (SHM) IoT Sensors */}
+        <div
+          className={`layer-item ${visibility.shmSensors ? 'layer-active' : 'layer-inactive'}`}
+          onClick={() => onToggle('shmSensors')}
+        >
+          <div className="layer-left">
+            <div className="layer-icon-badge bg-cyan-500/10 text-cyan-400">
+              <Cpu size={15} />
+            </div>
+            <div className="layer-info">
+              <div className="layer-name">Yapı Sağlığı (SHM Sensörleri)</div>
+              <div className="layer-meta-desc">Kritik Binalarda İvme & Hasar Etiketleri</div>
+            </div>
+          </div>
+          <button className="layer-visibility-toggle">
+            {visibility.shmSensors ? (
               <Eye size={16} className="text-cyan-400" />
             ) : (
               <EyeOff size={16} className="text-gray-500" />

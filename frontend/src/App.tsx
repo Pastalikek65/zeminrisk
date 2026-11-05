@@ -30,6 +30,9 @@ import { CinematicTourWidget } from './components/CinematicTourWidget';
 import { RetrofitModal } from './components/RetrofitModal';
 import { SoilRemediationModal } from './components/SoilRemediationModal';
 import { UsarCommanderModal } from './components/UsarCommanderModal';
+import { ShmSensorsModal } from './components/ShmSensorsModal';
+import { StratigraphyModal } from './components/StratigraphyModal';
+import { ShelterAllocationModal } from './components/ShelterAllocationModal';
 import {
   PRESET_SCENARIOS,
   loadScenarioData,
@@ -133,6 +136,9 @@ export const App: React.FC = () => {
   const [isRetrofitModalOpen, setIsRetrofitModalOpen] = useState<boolean>(false);
   const [isRemediationModalOpen, setIsRemediationModalOpen] = useState<boolean>(false);
   const [isUsarModalOpen, setIsUsarModalOpen] = useState<boolean>(false);
+  const [isShmModalOpen, setIsShmModalOpen] = useState<boolean>(false);
+  const [isStratigraphyModalOpen, setIsStratigraphyModalOpen] = useState<boolean>(false);
+  const [isShelterModalOpen, setIsShelterModalOpen] = useState<boolean>(false);
 
   // Selected Entities
   const [selectedBuilding, setSelectedBuilding] = useState<BuildingInventoryItem | null>(null);
@@ -170,6 +176,8 @@ export const App: React.FC = () => {
     criticalInfrastructure: true,
     boreholes: true,
     utilities: true,
+    usarOperations: true,
+    shmSensors: true,
   });
 
   const currentDataRef = useRef<{
@@ -217,6 +225,8 @@ export const App: React.FC = () => {
       criticalInfrastructure: enable,
       boreholes: enable,
       utilities: enable,
+      usarOperations: enable,
+      shmSensors: enable,
     };
     setLayersVisibility(updated);
     applyLayerVisibility(updated);
@@ -252,6 +262,9 @@ export const App: React.FC = () => {
     setVis('boreholes-labels', vis.boreholes);
     setVis('utilities-glow', vis.utilities);
     setVis('utilities-line', vis.utilities);
+    setVis('usar-ops-pulse', vis.usarOperations ?? true);
+    setVis('usar-ops-circle', vis.usarOperations ?? true);
+    setVis('usar-ops-labels', vis.usarOperations ?? true);
   };
 
   // Populate data into MapLibre
@@ -263,6 +276,7 @@ export const App: React.FC = () => {
       criticalInfrastructure: GeoJSON.FeatureCollection;
       boreholes: GeoJSON.FeatureCollection;
       utilities: GeoJSON.FeatureCollection;
+      usarOperations: GeoJSON.FeatureCollection;
       isochrones: GeoJSON.FeatureCollection;
       faultLines: GeoJSON.FeatureCollection;
       stations: GeoJSON.FeatureCollection;
@@ -284,6 +298,7 @@ export const App: React.FC = () => {
       setSourceData('critical-facilities-source', data.criticalInfrastructure);
       setSourceData('boreholes-source', data.boreholes);
       setSourceData('utilities-source', data.utilities);
+      setSourceData('usar-operations-source', data.usarOperations);
       setSourceData('isochrones-source', data.isochrones);
       setSourceData('faults-source', data.faultLines);
       setSourceData('stations-source', data.stations);
@@ -314,6 +329,7 @@ export const App: React.FC = () => {
           criticalInfrastructure: result.criticalInfrastructure,
           boreholes: result.boreholes,
           utilities: result.utilities,
+          usarOperations: result.usarOperations,
           isochrones: result.isochrones,
           faultLines: result.faultLines,
           stations: result.stations,
@@ -1031,6 +1047,84 @@ export const App: React.FC = () => {
           .addTo(map);
       });
 
+      // 12. INSARAG / AFAD USAR Operations Source & Layers
+      map.addSource('usar-operations-source', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+
+      map.addLayer({
+        id: 'usar-ops-pulse',
+        type: 'circle',
+        source: 'usar-operations-source',
+        paint: {
+          'circle-radius': 16,
+          'circle-color': ['get', 'marker_color'],
+          'circle-opacity': 0.3,
+          'circle-blur': 0.7,
+        },
+      });
+
+      map.addLayer({
+        id: 'usar-ops-circle',
+        type: 'circle',
+        source: 'usar-operations-source',
+        paint: {
+          'circle-radius': 8,
+          'circle-color': ['get', 'marker_color'],
+          'circle-stroke-width': 2.5,
+          'circle-stroke-color': '#ffffff',
+          'circle-opacity': 0.95,
+        },
+      });
+
+      map.addLayer({
+        id: 'usar-ops-labels',
+        type: 'symbol',
+        source: 'usar-operations-source',
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-size': 10,
+          'text-offset': [0, 1.4],
+          'text-anchor': 'top',
+        },
+        paint: {
+          'text-color': '#ffffff',
+          'text-halo-color': '#0f172a',
+          'text-halo-width': 2.0,
+        },
+      });
+
+      // Click on USAR Operations Point
+      map.on('click', 'usar-ops-circle', (e) => {
+        if (!e.features || e.features.length === 0) return;
+        const props = e.features[0].properties as any;
+        const coords = e.lngLat;
+        new Popup({ className: 'custom-popup', maxWidth: '300px' })
+          .setLngLat(coords)
+          .setHTML(
+            `<div style="font-family: sans-serif; padding: 4px;">
+              <div style="font-size: 11px; font-weight: 800; color: ${props.marker_color}; text-transform: uppercase;">
+                ${props.type === 'ACOUSTIC_SIGNAL' ? '🚨 AKUSTİK GEOPHONE SES TESPİTİ' : '🏢 USAR SEKTÖR KOMUTA MERKEZİ'}
+              </div>
+              <div style="font-size: 13px; font-weight: 700; color: #fff; margin: 2px 0 6px 0;">${props.name}</div>
+              <div style="font-size: 11px; color: #94a3b8; line-height: 1.5;">
+                ${
+                  props.type === 'ACOUSTIC_SIGNAL'
+                    ? `Enkaz Derinliği: <b style="color: #38bdf8;">${props.depth_m}m</b><br/>
+                       Sektör: <b style="color: #fff;">${props.sector}</b><br/>
+                       Durum: <b style="color: #34d399;">Canlı Sinyal Teyitli</b>`
+                    : `Öncelik: <b style="color: ${props.marker_color};">${props.priority}</b><br/>
+                       Yıkılan Bina: <b style="color: #f87171;">${props.collapsed_structures}</b><br/>
+                       Sağ Kurtarılan: <b style="color: #34d399;">${props.rescued_alive} kişi</b><br/>
+                       Sahadaki Vinç: <b style="color: #fbbf24;">${props.cranes} adet</b>`
+                }
+              </div>
+            </div>`
+          )
+          .addTo(map);
+      });
+
       // Click on Borehole
       map.on('click', 'boreholes-circle', (e) => {
         if (!e.features || e.features.length === 0) return;
@@ -1478,6 +1572,9 @@ export const App: React.FC = () => {
         onOpenRetrofit={() => setIsRetrofitModalOpen(true)}
         onOpenRemediation={() => setIsRemediationModalOpen(true)}
         onOpenUsar={() => setIsUsarModalOpen(true)}
+        onOpenShm={() => setIsShmModalOpen(true)}
+        onOpenStratigraphy={() => setIsStratigraphyModalOpen(true)}
+        onOpenShelterAllocation={() => setIsShelterModalOpen(true)}
       />
 
       {/* 2. Top-Center Live Metrics Panel */}
@@ -1708,7 +1805,29 @@ export const App: React.FC = () => {
         currentPga={metrics?.maxPga ?? 1.05}
       />
 
-      {/* 24. Interactive MapLibre WebGL Viewport */}
+      {/* 24. Structural Health Monitoring (SHM) & IoT Sensor Telemetry */}
+      <ShmSensorsModal
+        isOpen={isShmModalOpen}
+        onClose={() => setIsShmModalOpen(false)}
+        currentPga={metrics?.maxPga ?? 1.05}
+      />
+
+      {/* 25. 3D Geotechnical Subsurface Stratigraphy & Bedrock Resonance */}
+      <StratigraphyModal
+        isOpen={isStratigraphyModalOpen}
+        onClose={() => setIsStratigraphyModalOpen(false)}
+        currentLat={currentCoords.lat}
+        currentLon={currentCoords.lng}
+      />
+
+      {/* 26. Emergency Evacuation & Shelter Allocation Operations Research */}
+      <ShelterAllocationModal
+        isOpen={isShelterModalOpen}
+        onClose={() => setIsShelterModalOpen(false)}
+        currentPga={metrics?.maxPga ?? 1.05}
+      />
+
+      {/* 27. Interactive MapLibre WebGL Viewport */}
       <div ref={mapContainerRef} className="map-viewport" />
     </div>
   );

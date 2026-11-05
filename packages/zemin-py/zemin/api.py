@@ -940,3 +940,75 @@ async def get_sar_incident_board_endpoint(
     return get_usar_incident_board(pga_g=pga_g)
 
 
+@app.get("/api/v1/sar/incident-geojson")
+async def get_sar_incident_geojson_endpoint(
+    pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
+) -> dict[str, Any]:
+    """Return GeoJSON of USAR command posts and acoustic detection points."""
+    from zemin.usar_command import get_usar_geojson
+
+    return get_usar_geojson(pga_g=pga_g)
+
+
+@app.get("/api/v1/shm/stations")
+async def get_shm_stations_endpoint(
+    pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
+) -> list[dict[str, Any]]:
+    """Return list of instrumented critical structures with real-time SHM safety tags."""
+    from zemin.shm_sensors import get_shm_stations
+
+    stations = get_shm_stations(pga_g=pga_g)
+    return [s.model_dump() for s in stations]
+
+
+@app.get("/api/v1/shm/summary")
+async def get_shm_summary_endpoint(
+    pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
+) -> dict[str, Any]:
+    """Return citywide structural health monitoring network summary."""
+    from zemin.shm_sensors import get_shm_network_summary
+
+    return get_shm_network_summary(pga_g=pga_g).model_dump()
+
+
+@app.get("/api/v1/shm/telemetry/{station_id}")
+async def get_shm_telemetry_endpoint(
+    station_id: str,
+    pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
+) -> dict[str, Any]:
+    """Return detailed real-time waveform telemetry and FFT power spectrum for a station."""
+    from zemin.shm_sensors import get_shm_telemetry_detail
+
+    return get_shm_telemetry_detail(station_id=station_id, pga_g=pga_g).model_dump()
+
+
+@app.get("/api/v1/geotech/stratigraphy/profile")
+async def get_stratigraphy_profile_endpoint(
+    lat: float = Query(default=36.202, ge=35.0, le=37.5),
+    lon: float = Query(default=36.160, ge=35.0, le=37.5),
+) -> dict[str, Any]:
+    """Return continuous 3D geotechnical stratigraphy and site resonance period at coordinates."""
+    from zemin.stratigraphy import interpolate_subsurface_profile
+
+    return interpolate_subsurface_profile(lat=lat, lon=lon).model_dump()
+
+
+@app.get("/api/v1/geotech/stratigraphy/3d-fence")
+async def get_stratigraphy_fence_endpoint() -> dict[str, Any]:
+    """Return longitudinal 3D fence profile diagram across the Antakya graben basin."""
+    from zemin.stratigraphy import get_fence_diagram_transect
+
+    return get_fence_diagram_transect().model_dump()
+
+
+@app.get("/api/v1/shelter/optimization")
+async def get_shelter_optimization_endpoint(
+    pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
+) -> dict[str, Any]:
+    """Run capacitated multi-criteria emergency shelter allocation algorithm."""
+    from zemin.shelter_allocation import solve_shelter_allocation
+
+    return solve_shelter_allocation(pga_g=pga_g).model_dump()
+
+
+

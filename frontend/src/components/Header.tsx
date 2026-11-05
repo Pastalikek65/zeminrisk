@@ -19,6 +19,9 @@ import {
   Shield,
   Disc,
   HeartPulse,
+  Cpu,
+  Layers,
+  Home,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -44,6 +47,9 @@ interface HeaderProps {
   onOpenRetrofit?: () => void;
   onOpenRemediation?: () => void;
   onOpenUsar?: () => void;
+  onOpenShm?: () => void;
+  onOpenStratigraphy?: () => void;
+  onOpenShelterAllocation?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -69,6 +75,9 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenRetrofit,
   onOpenRemediation,
   onOpenUsar,
+  onOpenShm,
+  onOpenStratigraphy,
+  onOpenShelterAllocation,
 }) => {
   const [utcTime, setUtcTime] = useState<string>('');
 
@@ -279,6 +288,39 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <HeartPulse className="w-3.5 h-3.5 text-red-400" />
               <span>USAR Komuta</span>
+            </button>
+          )}
+
+          {onOpenShm && (
+            <button
+              onClick={onOpenShm}
+              className="px-2.5 py-1.5 rounded-lg bg-cyan-950/60 hover:bg-cyan-900/80 text-cyan-200 hover:text-white border border-cyan-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-cyan-950/40"
+              title="Yapı Sağlığı İzleme (SHM) & IoT İvmeölçer Ağı"
+            >
+              <Cpu className="w-3.5 h-3.5 text-cyan-400" />
+              <span>SHM Sensörleri</span>
+            </button>
+          )}
+
+          {onOpenStratigraphy && (
+            <button
+              onClick={onOpenStratigraphy}
+              className="px-2.5 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900/80 text-amber-200 hover:text-white border border-amber-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-amber-950/40"
+              title="3D Geoteknik Stratigrafi & Anakaya Rezonans Kesiti"
+            >
+              <Layers className="w-3.5 h-3.5 text-amber-400" />
+              <span>3D Stratigrafi</span>
+            </button>
+          )}
+
+          {onOpenShelterAllocation && (
+            <button
+              onClick={onOpenShelterAllocation}
+              className="px-2.5 py-1.5 rounded-lg bg-indigo-950/60 hover:bg-indigo-900/80 text-indigo-200 hover:text-white border border-indigo-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-indigo-950/40"
+              title="Acil Barınma & Çadır Kent Tahliye Dağıtım Optimizasyonu"
+            >
+              <Home className="w-3.5 h-3.5 text-indigo-400" />
+              <span>Çadır Tahliye</span>
             </button>
           )}
         </div>
