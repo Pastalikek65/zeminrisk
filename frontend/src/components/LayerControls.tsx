@@ -1,6 +1,6 @@
 import React from 'react';
 import { LayerVisibility } from '../types';
-import { Layers, Eye, EyeOff, Boxes, Activity, Satellite, Route, Zap, Radio, Droplets, HeartPulse, Disc } from 'lucide-react';
+import { Layers, Eye, EyeOff, Boxes, Activity, Satellite, Route, Zap, Radio, Droplets, HeartPulse, Disc, Network } from 'lucide-react';
 
 interface LayerControlsProps {
   visibility: LayerVisibility;
@@ -232,6 +232,29 @@ export const LayerControls: React.FC<LayerControlsProps> = ({
           </div>
           <button className="layer-visibility-toggle">
             {visibility.boreholes ? (
+              <Eye size={16} className="text-cyan-400" />
+            ) : (
+              <EyeOff size={16} className="text-gray-500" />
+            )}
+          </button>
+        </div>
+
+        {/* Layer 10: Underground Utility Pipelines (Su & Doğalgaz) */}
+        <div
+          className={`layer-item ${visibility.utilities ? 'layer-active' : 'layer-inactive'}`}
+          onClick={() => onToggle('utilities')}
+        >
+          <div className="layer-left">
+            <div className="layer-icon-badge bg-orange-500/10 text-orange-400">
+              <Network size={15} />
+            </div>
+            <div className="layer-info">
+              <div className="layer-name">Yeraltı Şebekesi (Su/Gaz)</div>
+              <div className="layer-meta-desc">ALA-2001 Boru Kırılma & Basınç Kaybı</div>
+            </div>
+          </div>
+          <button className="layer-visibility-toggle">
+            {visibility.utilities ? (
               <Eye size={16} className="text-cyan-400" />
             ) : (
               <EyeOff size={16} className="text-gray-500" />

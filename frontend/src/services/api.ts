@@ -10,6 +10,9 @@ import {
   WavePropagationState,
   LiveSeismicEvent,
   ScenarioComparisonItem,
+  DebrisLogisticsResponse,
+  SecondaryHazardsResponse,
+  UtilityNetworkSummary,
 } from '../types';
 
 const API_BASE_URL = 'http://localhost:8001';
@@ -1317,6 +1320,7 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
   buildingList: BuildingInventoryItem[];
   criticalInfrastructure: GeoJSON.FeatureCollection;
   boreholes: GeoJSON.FeatureCollection;
+  utilities: GeoJSON.FeatureCollection;
   isochrones: GeoJSON.FeatureCollection;
   faultLines: GeoJSON.FeatureCollection;
   stations: GeoJSON.FeatureCollection;
@@ -1367,6 +1371,9 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
   // 5. Geotechnical Boreholes
   const boreholes = await fetchBoreholes(localPga);
 
+  // 5b. Underground Utility Lifelines Network (Water & Gas)
+  const utilities = await fetchUtilitiesNetwork(localPga);
+
   // 6. Isochrones
   const isochrones = await getIsochronesData(36.160, 36.202);
 
@@ -1397,6 +1404,7 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
     buildingList: (buildingRes as any).buildingList || [],
     criticalInfrastructure,
     boreholes,
+    utilities,
     isochrones,
     faultLines,
     stations,
@@ -1455,5 +1463,107 @@ export function getExportDownloadUrl(
     case 'zip':
       return `${API_BASE_URL}/api/v1/export/scenario-pack.zip?pga_g=${pgaG}`;
   }
+}
+
+export async function fetchUtilitiesNetwork(
+  pgaG: number = 1.05
+): Promise<GeoJSON.FeatureCollection> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/utilities/network?pga_g=${pgaG}`);
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        geometry: {
+          type: 'LineString',
+          coordinates: [
+            [36.142, 36.195],
+            [36.148, 36.202],
+            [36.155, 36.208],
+            [36.162, 36.216],
+          ],
+        },
+        properties: {
+          id: 'WAT-01',
+          name: 'Asi Sahil Ana İsale Hattı',
+          network_type: 'potable_water',
+          expected_breaks: 2,
+          operational_status: 'DEGRADED',
+          color: '#f59e0b',
+        },
+      },
+      {
+        type: 'Feature',
+        geometry: {
+          type: 'LineString',
+          coordinates: [
+            [36.135, 36.188],
+            [36.145, 36.198],
+            [36.155, 36.207],
+          ],
+        },
+        properties: {
+          id: 'GAS-01',
+          name: 'Antakya Doğalgaz Ana Arter',
+          network_type: 'natural_gas',
+          expected_breaks: 1,
+          operational_status: 'OPERATIONAL',
+          color: '#10b981',
+        },
+      },
+    ],
+  };
+}
+
+export async function getUtilitiesSummary(
+  pgaG: number = 1.05
+): Promise<UtilityNetworkSummary | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/utilities/summary?pga_g=${pgaG}`);
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function getDebrisLogistics(
+  pgaG: number = 1.05
+): Promise<DebrisLogisticsResponse | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/logistics/debris-dispatch?pga_g=${pgaG}`);
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function getSecondaryHazards(
+  pgaG: number = 1.05,
+  windSpeed: number = 22.0
+): Promise<SecondaryHazardsResponse | null> {
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/hazards/secondary-cascade?pga_g=${pgaG}&wind_speed_km_h=${windSpeed}`
+    );
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
 }
 

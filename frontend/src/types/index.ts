@@ -33,6 +33,7 @@ export interface LayerVisibility {
   liquefaction: boolean;
   criticalInfrastructure: boolean;
   boreholes: boolean;
+  utilities: boolean;
 }
 
 export interface CustomSimulationParams {
@@ -254,4 +255,106 @@ export interface ScenarioComparisonItem {
   road_blockage_km: number;
   description: string;
 }
+
+export interface DebrisSectorDispatch {
+  sector_id: string;
+  name: string;
+  debris_volume_m3: number;
+  debris_weight_tons: number;
+  assigned_disposal_site: string;
+  avg_haul_distance_km: number;
+  roundtrip_cycle_min: number;
+  trips_per_truck_day: number;
+  required_dump_trucks_30d: number;
+  required_heavy_excavators: number;
+  required_wheel_loaders: number;
+  daily_dust_suppression_water_m3: number;
+}
+
+export interface DebrisDisposalFacility {
+  site_id: string;
+  name: string;
+  max_capacity_m3: number;
+  allocated_rubble_m3: number;
+  projected_occupancy_pct: number;
+  has_capacity_overflow: boolean;
+  environmental_containment: string;
+}
+
+export interface DebrisLogisticsResponse {
+  scenario_pga_g: number;
+  total_debris_m3: number;
+  total_debris_tons: number;
+  fleet_totals_30d: {
+    dump_trucks_15m3: number;
+    heavy_excavators_30t: number;
+    wheel_loaders: number;
+    estimated_daily_diesel_liters: number;
+  };
+  sector_dispatch_plans: DebrisSectorDispatch[];
+  disposal_facilities: DebrisDisposalFacility[];
+}
+
+export interface FireIgnitionZoneData {
+  zone_id: string;
+  name: string;
+  center: [number, number];
+  expected_ignitions: number;
+  fire_spread_radius_m: number;
+  at_risk_buildings_count: number;
+  water_supply_status: string;
+  fire_suppression_feasibility: string;
+}
+
+export interface SecondaryHazardsResponse {
+  scenario_pga_g: number;
+  wind_speed_km_h: number;
+  fire_following_earthquake: {
+    total_expected_ignitions: number;
+    fire_spread_rate_m_hr: number;
+    total_projected_burnt_area_m2: number;
+    water_hydrant_starvation: boolean;
+    firefighting_capacity_alert: string;
+    ignition_zones: FireIgnitionZoneData[];
+  };
+  hydraulic_and_dam_risk: {
+    dam_name: string;
+    embankment_crack_probability: number;
+    structural_integrity_status: string;
+    asi_floodplain_risk_level: string;
+    inundation_water_depth_m: number;
+    critical_submerged_infrastructure: string[];
+    recommended_flood_action: string;
+  };
+}
+
+export interface UtilityNetworkSummary {
+  scenario_pga_g: number;
+  total_pipeline_length_km: number;
+  potable_water_summary: {
+    total_breaks: number;
+    total_leaks: number;
+    firefighting_pressure_loss_pct: number;
+    service_disruption_level: string;
+  };
+  natural_gas_summary: {
+    total_breaks: number;
+    total_leaks: number;
+    explosion_hazard_level: string;
+    scada_automatic_cutoff_status: string;
+  };
+  pipe_assessments: Array<{
+    segment_id: string;
+    network_type: string;
+    name: string;
+    material: string;
+    diameter_mm: number;
+    length_km: number;
+    expected_breaks: number;
+    expected_leaks: number;
+    operational_status: string;
+    hazard_risk_level: string;
+  }>;
+}
+
 

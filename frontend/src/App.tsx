@@ -24,6 +24,9 @@ import { EvacuationRouteDrawer } from './components/EvacuationRouteDrawer';
 import { LiveSeismicDrawer } from './components/LiveSeismicDrawer';
 import { ExportDataModal } from './components/ExportDataModal';
 import { ScenarioCompareModal } from './components/ScenarioCompareModal';
+import { DebrisLogisticsModal } from './components/DebrisLogisticsModal';
+import { SecondaryHazardsModal } from './components/SecondaryHazardsModal';
+import { CinematicTourWidget } from './components/CinematicTourWidget';
 import {
   PRESET_SCENARIOS,
   loadScenarioData,
@@ -121,6 +124,9 @@ export const App: React.FC = () => {
   const [isExportModalOpen, setIsExportModalOpen] = useState<boolean>(false);
   const [isCompareModalOpen, setIsCompareModalOpen] = useState<boolean>(false);
   const [is3dTerrainActive, setIs3dTerrainActive] = useState<boolean>(false);
+  const [isDebrisModalOpen, setIsDebrisModalOpen] = useState<boolean>(false);
+  const [isSecondaryHazardsOpen, setIsSecondaryHazardsOpen] = useState<boolean>(false);
+  const [isCinematicTourActive, setIsCinematicTourActive] = useState<boolean>(false);
 
   // Selected Entities
   const [selectedBuilding, setSelectedBuilding] = useState<BuildingInventoryItem | null>(null);
@@ -157,6 +163,7 @@ export const App: React.FC = () => {
     liquefaction: true,
     criticalInfrastructure: true,
     boreholes: true,
+    utilities: true,
   });
 
   const currentDataRef = useRef<{
@@ -203,6 +210,7 @@ export const App: React.FC = () => {
       liquefaction: enable,
       criticalInfrastructure: enable,
       boreholes: enable,
+      utilities: enable,
     };
     setLayersVisibility(updated);
     applyLayerVisibility(updated);
@@ -236,6 +244,8 @@ export const App: React.FC = () => {
     setVis('boreholes-glow', vis.boreholes);
     setVis('boreholes-circle', vis.boreholes);
     setVis('boreholes-labels', vis.boreholes);
+    setVis('utilities-glow', vis.utilities);
+    setVis('utilities-line', vis.utilities);
   };
 
   // Populate data into MapLibre
@@ -246,6 +256,7 @@ export const App: React.FC = () => {
       buildings: GeoJSON.FeatureCollection;
       criticalInfrastructure: GeoJSON.FeatureCollection;
       boreholes: GeoJSON.FeatureCollection;
+      utilities: GeoJSON.FeatureCollection;
       isochrones: GeoJSON.FeatureCollection;
       faultLines: GeoJSON.FeatureCollection;
       stations: GeoJSON.FeatureCollection;
@@ -266,6 +277,7 @@ export const App: React.FC = () => {
       setSourceData('buildings-source', data.buildings);
       setSourceData('critical-facilities-source', data.criticalInfrastructure);
       setSourceData('boreholes-source', data.boreholes);
+      setSourceData('utilities-source', data.utilities);
       setSourceData('isochrones-source', data.isochrones);
       setSourceData('faults-source', data.faultLines);
       setSourceData('stations-source', data.stations);
@@ -295,6 +307,7 @@ export const App: React.FC = () => {
           buildings: result.buildings,
           criticalInfrastructure: result.criticalInfrastructure,
           boreholes: result.boreholes,
+          utilities: result.utilities,
           isochrones: result.isochrones,
           faultLines: result.faultLines,
           stations: result.stations,
@@ -954,6 +967,64 @@ export const App: React.FC = () => {
         },
       });
 
+      // 11. Underground Utility Lifelines Network (Water & Gas Pipelines)
+      map.addSource('utilities-source', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+
+      map.addLayer({
+        id: 'utilities-glow',
+        type: 'line',
+        source: 'utilities-source',
+        paint: {
+          'line-color': ['get', 'color'],
+          'line-width': 8,
+          'line-opacity': 0.35,
+          'line-blur': 4,
+        },
+      });
+
+      map.addLayer({
+        id: 'utilities-line',
+        type: 'line',
+        source: 'utilities-source',
+        paint: {
+          'line-color': ['get', 'color'],
+          'line-width': 3.5,
+          'line-dasharray': [
+            'case',
+            ['==', ['get', 'network_type'], 'natural_gas'],
+            ['literal', [2, 1]],
+            ['literal', [1, 0]],
+          ],
+        },
+      });
+
+      // Click on Utility Pipeline
+      map.on('click', 'utilities-line', (e) => {
+        if (!e.features || e.features.length === 0) return;
+        const props = e.features[0].properties as any;
+        const coords = e.lngLat;
+        new Popup({ className: 'custom-popup', maxWidth: '300px' })
+          .setLngLat(coords)
+          .setHTML(
+            `<div style="font-family: sans-serif; padding: 4px;">
+              <div style="font-size: 11px; font-weight: 800; color: ${props.color}; text-transform: uppercase;">
+                ${props.network_type === 'natural_gas' ? 'DOĞALGAZ ŞEBEKESİ' : 'İÇME SUYU İSALE HATTI'}
+              </div>
+              <div style="font-size: 13px; font-weight: 700; color: #fff; margin: 2px 0 6px 0;">${props.name}</div>
+              <div style="font-size: 11px; color: #94a3b8; line-height: 1.5;">
+                Malzeme: <b style="color: #cbd5e1;">${props.material} (Ø${props.diameter_mm}mm)</b><br/>
+                Uzunluk: <b style="color: #cbd5e1;">${props.length_km} km</b><br/>
+                Beklenen Kırılma: <b style="color: #ef4444;">${props.expected_breaks} kırık</b><br/>
+                Durum: <b style="color: ${props.color};">${props.operational_status}</b>
+              </div>
+            </div>`
+          )
+          .addTo(map);
+      });
+
       // Click on Borehole
       map.on('click', 'boreholes-circle', (e) => {
         if (!e.features || e.features.length === 0) return;
@@ -1394,6 +1465,10 @@ export const App: React.FC = () => {
         onOpenExport={() => setIsExportModalOpen(true)}
         onToggleTerrain={() => setIs3dTerrainActive((prev) => !prev)}
         isTerrainActive={is3dTerrainActive}
+        onOpenDebrisLogistics={() => setIsDebrisModalOpen(true)}
+        onOpenSecondaryHazards={() => setIsSecondaryHazardsOpen(true)}
+        onToggleCinematicTour={() => setIsCinematicTourActive((prev) => !prev)}
+        isCinematicTourActive={isCinematicTourActive}
       />
 
       {/* 2. Top-Center Live Metrics Panel */}
@@ -1582,7 +1657,28 @@ export const App: React.FC = () => {
         onSelectScenario={handleSelectScenarioById}
       />
 
-      {/* 18. Interactive MapLibre WebGL Viewport */}
+      {/* 18. Debris Removal Logistics & Fleet Dispatch Modal */}
+      <DebrisLogisticsModal
+        isOpen={isDebrisModalOpen}
+        onClose={() => setIsDebrisModalOpen(false)}
+        currentPga={metrics?.maxPga ?? 1.05}
+      />
+
+      {/* 19. Multi-Hazard Secondary Cascades: Fire & Flood Inundation Modal */}
+      <SecondaryHazardsModal
+        isOpen={isSecondaryHazardsOpen}
+        onClose={() => setIsSecondaryHazardsOpen(false)}
+        currentPga={metrics?.maxPga ?? 1.05}
+      />
+
+      {/* 20. 3D Cinematic Inspection Flight Tour HUD */}
+      <CinematicTourWidget
+        map={mapRef.current}
+        isOpen={isCinematicTourActive}
+        onClose={() => setIsCinematicTourActive(false)}
+      />
+
+      {/* 21. Interactive MapLibre WebGL Viewport */}
       <div ref={mapContainerRef} className="map-viewport" />
     </div>
   );

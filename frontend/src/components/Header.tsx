@@ -13,6 +13,9 @@ import {
   Download,
   Scale,
   Mountain,
+  Truck,
+  Flame,
+  Video,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -31,6 +34,10 @@ interface HeaderProps {
   onOpenExport?: () => void;
   onToggleTerrain?: () => void;
   isTerrainActive?: boolean;
+  onOpenDebrisLogistics?: () => void;
+  onOpenSecondaryHazards?: () => void;
+  onToggleCinematicTour?: () => void;
+  isCinematicTourActive?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -49,6 +56,10 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenExport,
   onToggleTerrain,
   isTerrainActive,
+  onOpenDebrisLogistics,
+  onOpenSecondaryHazards,
+  onToggleCinematicTour,
+  isCinematicTourActive,
 }) => {
   const [utcTime, setUtcTime] = useState<string>('');
 
@@ -189,6 +200,43 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <Route className="w-3.5 h-3.5 text-emerald-400" />
               <span>Tahliye</span>
+            </button>
+          )}
+
+          {onOpenDebrisLogistics && (
+            <button
+              onClick={onOpenDebrisLogistics}
+              className="px-2.5 py-1.5 rounded-lg bg-orange-950/60 hover:bg-orange-900/80 text-orange-200 hover:text-white border border-orange-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-orange-950/40"
+              title="Enkaz Kaldırma ve İş Makinesi Sevk Planlayıcı"
+            >
+              <Truck className="w-3.5 h-3.5 text-orange-400" />
+              <span>Enkaz Lojistiği</span>
+            </button>
+          )}
+
+          {onOpenSecondaryHazards && (
+            <button
+              onClick={onOpenSecondaryHazards}
+              className="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 text-rose-200 hover:text-white border border-rose-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-rose-950/40"
+              title="Deprem Sonrası Yangın (Hamada) & Yarseli Barajı Taşkın Riski"
+            >
+              <Flame className="w-3.5 h-3.5 text-rose-400" />
+              <span>Yangın & Taşkın</span>
+            </button>
+          )}
+
+          {onToggleCinematicTour && (
+            <button
+              onClick={onToggleCinematicTour}
+              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md ${
+                isCinematicTourActive
+                  ? 'bg-sky-500 text-white border-sky-400 shadow-sky-500/30'
+                  : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 hover:text-white border-slate-700'
+              }`}
+              title="3D Sinematik Denetim Kamerası Drone Turu"
+            >
+              <Video className="w-3.5 h-3.5 text-sky-400" />
+              <span>3D Tur</span>
             </button>
           )}
         </div>

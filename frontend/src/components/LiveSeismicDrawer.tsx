@@ -207,3 +207,4 @@ export const LiveSeismicDrawer: React.FC<LiveSeismicDrawerProps> = ({
     </div>
   );
 };
+

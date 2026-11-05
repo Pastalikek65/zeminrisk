@@ -233,3 +233,4 @@ export const ScenarioCompareModal: React.FC<ScenarioCompareModalProps> = ({
     </div>
   );
 };
+

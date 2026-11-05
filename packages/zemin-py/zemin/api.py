@@ -816,3 +816,45 @@ async def export_scenario_zip_endpoint(
             "Content-Disposition": f"attachment; filename=zeminrisk_gis_bundle_{pga_g:.2f}g.zip"
         },
     )
+
+
+@app.get("/api/v1/utilities/network")
+async def get_utilities_network_geojson_endpoint(
+    pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
+) -> dict[str, Any]:
+    """Return underground utility pipeline network as GeoJSON with ALA-2001 damage states."""
+    from zemin.utilities import get_utility_network_geojson
+
+    return get_utility_network_geojson(pga_g=pga_g)
+
+
+@app.get("/api/v1/utilities/summary")
+async def get_utilities_summary_endpoint(
+    pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
+) -> dict[str, Any]:
+    """Return municipal water breaks, pressure loss, and gas hazard evaluation."""
+    from zemin.utilities import assess_all_utility_networks
+
+    return assess_all_utility_networks(pga_g=pga_g)
+
+
+@app.get("/api/v1/logistics/debris-dispatch")
+async def get_debris_logistics_endpoint(
+    pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
+) -> dict[str, Any]:
+    """Return debris removal hauling dispatch plan, fleet requirements, and site capacities."""
+    from zemin.debris_logistics import optimize_debris_logistics
+
+    return optimize_debris_logistics(pga_g=pga_g)
+
+
+@app.get("/api/v1/hazards/secondary-cascade")
+async def get_secondary_hazards_endpoint(
+    pga_g: float = Query(default=1.05, ge=0.0, le=3.0),
+    wind_speed_km_h: float = Query(default=22.0, ge=0.0, le=120.0),
+) -> dict[str, Any]:
+    """Return post-earthquake fire ignitions, spread radius, and Asi river dam breach risk."""
+    from zemin.secondary_hazards import calculate_secondary_hazards
+
+    return calculate_secondary_hazards(pga_g=pga_g, wind_speed_km_h=wind_speed_km_h)
+
