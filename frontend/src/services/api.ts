@@ -1334,6 +1334,7 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
   boreholes: GeoJSON.FeatureCollection;
   utilities: GeoJSON.FeatureCollection;
   usarOperations: GeoJSON.FeatureCollection;
+  shmSensors: GeoJSON.FeatureCollection;
   isochrones: GeoJSON.FeatureCollection;
   faultLines: GeoJSON.FeatureCollection;
   stations: GeoJSON.FeatureCollection;
@@ -1394,6 +1395,13 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
     features: [],
   };
 
+  // 5d. Structural Health Monitoring (SHM) IoT Sensors
+  const rawShm = await getShmStationsGeoJson(localPga);
+  const shmSensors: GeoJSON.FeatureCollection = rawShm || {
+    type: 'FeatureCollection',
+    features: [],
+  };
+
   // 6. Isochrones
   const isochrones = await getIsochronesData(36.160, 36.202);
 
@@ -1426,6 +1434,7 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
     boreholes,
     utilities,
     usarOperations,
+    shmSensors,
     isochrones,
     faultLines,
     stations,
@@ -1710,6 +1719,20 @@ export async function getShmStations(pgaG: number = 1.05): Promise<ShmStationDat
     // fallback
   }
   return [];
+}
+
+export async function getShmStationsGeoJson(
+  pgaG: number = 1.05
+): Promise<GeoJSON.FeatureCollection | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/shm/stations-geojson?pga_g=${pgaG}`);
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
 }
 
 export async function getShmNetworkSummary(pgaG: number = 1.05): Promise<ShmNetworkSummaryData | null> {

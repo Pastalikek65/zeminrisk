@@ -83,39 +83,67 @@ def _compute_shm_station(
     pga_g: float,
 ) -> ShmStation:
     """Compute physical response and safety tag for an instrumented structure."""
-    effective_pga = max(0.05, pga_g)
+    effective_pga = max(0.02, pga_g)
+    is_isolated = "İzolatör" in name or "Sismik İzolatör" in structure_type
+    is_bridge = "Köprü" in name or "Köprüsü" in name
 
-    # Nonlinear stiffness reduction and frequency shift physics
-    damage_factor = min(0.75, 0.42 * math.pow(effective_pga / 0.85, 1.35))
-    f1 = f0 * math.sqrt(max(0.18, 1.0 - damage_factor))
+    # 1. Structural degradation and frequency shift based on typology
+    if is_isolated:
+        # Base isolators protect superstructure from inelastic degradation
+        damage_factor = min(0.12, 0.06 * math.pow(effective_pga / 1.0, 1.2))
+        amplification = 0.45 + 0.12 * min(1.0, effective_pga)
+    elif is_bridge:
+        damage_factor = min(0.55, 0.32 * math.pow(effective_pga / 0.85, 1.3))
+        amplification = 1.05 + 0.15 * min(1.0, effective_pga)
+    else:
+        damage_factor = min(0.68, 0.38 * math.pow(effective_pga / 0.85, 1.3))
+        amplification = 1.18 + 0.07 * min(floors, 12)
+
+    f1 = f0 * math.sqrt(max(0.20, 1.0 - damage_factor))
     f_drop_pct = round(((f0 - f1) / f0) * 100.0, 1)
     stiffness_pct = round(math.pow(f1 / f0, 2.0) * 100.0, 1)
-
-    # Dynamic roof amplification beta
-    is_isolated = "İzolatör" in name or "Sismik İzolatör" in structure_type
-    amplification = 0.65 if is_isolated else 1.35 + 0.12 * min(floors, 15)
-
     roof_pfa = round(effective_pga * amplification, 3)
 
-    # Maximum Inter-Story Drift Ratio (IDR %) estimation
-    story_height_m = 3.2
-    total_height_m = floors * story_height_m
-    t_fundamental = 1.0 / max(0.2, f1)
-    spectral_disp_m = (effective_pga * 9.81 * math.pow(t_fundamental, 2.0)) / (
-        4.0 * math.pow(math.pi, 2.0)
-    )
-    idr_pct = round(min(3.8, (spectral_disp_m / total_height_m) * 100.0 * 1.6), 2)
+    # 2. TBDY-2018 Design Spectrum Displacement Formulation (with spectral plateau)
+    # Characteristic periods for soft basin soil (ZD/ZE): TA = 0.15s, TB = 0.40s, TL = 6.0s
+    t_a, t_b, t_l = 0.15, 0.40, 6.0
+    t_curr = 1.0 / max(0.1, f1)
 
-    # TBDY-2018 / ATC-20 Post-Earthquake Safety Tagging Criteria
+    if t_curr < t_a:
+        sa_norm = 1.0 + 1.5 * (t_curr / t_a)
+    elif t_curr <= t_b:
+        sa_norm = 2.5
+    elif t_curr <= t_l:
+        sa_norm = 2.5 * (t_b / t_curr)
+    else:
+        sa_norm = 2.5 * (t_b * t_l) / (t_curr * t_curr)
+
+    sa_g = effective_pga * sa_norm
+    # Spectral displacement Sd = (T^2 / (4*pi^2)) * Sa * g
+    sd_m = (math.pow(t_curr, 2.0) / (4.0 * math.pow(math.pi, 2.0))) * (sa_g * 9.81)
+
+    # 3. Maximum Inter-Story Drift Ratio (IDR %) estimation
     if is_isolated:
+        # In base-isolated buildings, ~90% of displacement occurs at isolation plane
+        superstructure_drift_m = sd_m * 0.10
+        total_height_m = floors * 3.2
+        idr_pct = round(max(0.04, min(0.38, (superstructure_drift_m / total_height_m) * 100.0)), 2)
+    elif is_bridge:
+        idr_pct = round(max(0.05, min(2.5, (sd_m * 0.25 / 6.5) * 100.0)), 2)
+    else:
+        interstory_drift_m = (sd_m / floors) * 1.25
+        idr_pct = round(max(0.06, min(3.2, (interstory_drift_m / 3.2) * 100.0)), 2)
+
+    # 4. TBDY-2018 / ATC-20 Post-Earthquake Rapid Safety Tagging
+    if is_isolated and idr_pct < 0.50:
         safety_tag: Literal["GREEN_TAG", "YELLOW_TAG", "RED_TAG"] = "GREEN_TAG"
-        status_tr = "GÜVENLİ (İzolatör Etkili - Sıfır Yapısal Hasar)"
+        status_tr = "GÜVENLİ (İzolatör Korumalı - Sıfır Yapısal Hasar)"
         requires_evacuation = False
-    elif idr_pct < 0.65 and f_drop_pct < 18.0:
+    elif idr_pct < 0.50 and f_drop_pct < 18.0:
         safety_tag = "GREEN_TAG"
         status_tr = "GÜVENLİ (Yeşil Etiket - Hasarsız / Hemen Kullanılabilir)"
         requires_evacuation = False
-    elif idr_pct < 1.40 and f_drop_pct < 38.0:
+    elif idr_pct < 1.25 and f_drop_pct < 35.0:
         safety_tag = "YELLOW_TAG"
         status_tr = "SINIRLI GİRİŞ (Sarı Etiket - Belirgin Çatlaklar / Tahkik Gerekli)"
         requires_evacuation = False
@@ -142,7 +170,7 @@ def _compute_shm_station(
         safety_tag=safety_tag,
         status_tr=status_tr,
         requires_evacuation=requires_evacuation,
-        last_telemetry_timestamp="2026-11-05T22:30:00Z",
+        last_telemetry_timestamp="2026-11-06T09:30:00Z",
     )
 
 
@@ -270,10 +298,14 @@ def get_shm_network_summary(pga_g: float = 1.05) -> ShmNetworkSummary:
     )
 
 
-def get_shm_telemetry_detail(station_id: str, pga_g: float = 1.05) -> ShmTelemetryDetail:
+def get_shm_telemetry_detail(
+    station_id: str, pga_g: float = 1.05
+) -> ShmTelemetryDetail | None:
     """Generate time-series acceleration records and FFT power spectrum for a station."""
     stations = get_shm_stations(pga_g)
-    station = next((s for s in stations if s.station_id == station_id), stations[0])
+    station = next((s for s in stations if s.station_id == station_id), None)
+    if station is None:
+        return None
 
     waveform: list[ShmWaveformSample] = []
     duration_sec = 40.0
@@ -348,3 +380,45 @@ def get_shm_telemetry_detail(station_id: str, pga_g: float = 1.05) -> ShmTelemet
         fft_spectrum=fft_spectrum,
         engineering_notes=notes,
     )
+
+
+def get_shm_stations_geojson(pga_g: float = 1.05) -> dict[str, Any]:
+    """Generate GeoJSON FeatureCollection of all SHM instrumented buildings."""
+    stations = get_shm_stations(pga_g)
+    features: list[dict[str, Any]] = []
+
+    for st in stations:
+        color = (
+            "#10b981"
+            if st.safety_tag == "GREEN_TAG"
+            else ("#f59e0b" if st.safety_tag == "YELLOW_TAG" else "#ef4444")
+        )
+        features.append({
+            "type": "Feature",
+            "geometry": {
+                "type": "Point",
+                "coordinates": st.coordinates,
+            },
+            "properties": {
+                "station_id": st.station_id,
+                "name": st.name,
+                "structure_type": st.structure_type,
+                "floors": st.floors,
+                "safety_tag": st.safety_tag,
+                "status_tr": st.status_tr,
+                "baseline_frequency_hz": st.baseline_frequency_hz,
+                "current_frequency_hz": st.current_frequency_hz,
+                "frequency_drop_pct": st.frequency_drop_pct,
+                "stiffness_retention_pct": st.stiffness_retention_pct,
+                "roof_pfa_g": st.roof_pfa_g,
+                "ground_pga_g": st.ground_pga_g,
+                "max_idr_pct": st.max_idr_pct,
+                "requires_evacuation": st.requires_evacuation,
+                "marker_color": color,
+            },
+        })
+
+    return {
+        "type": "FeatureCollection",
+        "features": features,
+    }

@@ -380,6 +380,37 @@ Urban post-disaster evacuation is inherently stochastic. Overhanging facades, co
 
 ---
 
+## 13. Structural Health Monitoring (SHM) & IoT Accelerometer Network
+
+Critical civil infrastructure (hospitals, emergency centers, bridges) requires sub-minute structural integrity assessment without waiting for visual inspections:
+- **Modal Frequency Shift Identification:** Tracks first vibration mode decay ($f_0 \to f_1$) due to concrete cracking and plastic hinge yielding.
+- **Stiffness Retention:** Computes effective stiffness degradation $K_{\text{post}} / K_{\text{pre}} = (f_1 / f_0)^2$.
+- **TBDY-2018 Spectral Plateau Displacement:** Calibrates inter-story drift ratio ($\text{IDR}$) using regional design response spectrum platoless displacement kinematics.
+- **Base Isolation Kinematics:** Models lead rubber bearing (LRB) deformation vs superstructure inter-story drift ($\text{IDR} < 0.35\%$).
+- **Automated ATC-20 Safety Tagging:** Instantly assigns Green (Occupiable), Yellow (Restricted), or Red (Evacuate / Near Collapse) tags.
+
+---
+
+## 14. 3D Geotechnical Subsurface Stratigraphy & Bedrock Resonance
+
+Basin geometry and soft alluvium lenses amplify ground motion destructively through resonance:
+- **3D Fence Diagram Transect:** Cross-sectional stratigraphy across 6 deep boreholes in the Antakya graben basin (Fill, Soft Silty Clay, Liquefiable Sand, Stiff Gravel, Miocene Limestone Bedrock).
+- **Quarter-Wavelength Resonance Period ($T_0$):**
+  $$T_0 = \frac{4 \cdot H_{\text{alluvium}}}{\bar{V}_{s,\text{soil}}}$$
+- **Site-Structure Double Resonance Risk:** Flags buildings whose natural period $T_{\text{bld}} \approx 0.08 \cdot N^{0.9}$ matches site fundamental period $T_0$ within $22\%$.
+- **Spatial Inverse Distance Weighting (IDW):** Generates synthetic borehole logs at any queried geographic coordinate within the graben basin coverage area.
+
+---
+
+## 15. Capacitated Shelter & Emergency Evacuation Allocation (OR)
+
+Allocates displaced urban population from collapsed and damaged neighborhoods to official AFAD temporary shelter camps:
+- **Operations Research Optimization:** Minimizes transit impedance incorporating road debris blockage penalties while respecting camp capacity limits.
+- **UN SPHERE Humanitarian Standards:** Tracks daily potable water quotas (15 liters/person/day) and hot meal rations (3 meals/person/day).
+- **Relief Resource Tracking:** Field hospital beds, water storage tanks ($m^3$), and emergency backup generators (kVA).
+
+---
+
 ## 🗺 Roadmap
 
 - [x] **M1 (v0.1.0):** Native Rust GMPE engine (`zemin-core`), geodetic rasterizer, and parallel real-time simulator (`zemin-rt`).
@@ -391,6 +422,7 @@ Urban post-disaster evacuation is inherently stochastic. Overhanging facades, co
 - [x] **M7 (v1.1.0):** Soil liquefaction susceptibility (Iwasaki LPI), Seed-Idriss CSR, and Asi River floodplain zonation (`zemin.liquefaction`).
 - [x] **M8 (v1.2.0):** OGC GeoParquet 1.1.0 cloud lakehouse, multi-hazard structural-geotechnical interaction, and live USGS streamer daemon (`zemin-rt`).
 - [x] **M9 (v1.3.0):** Dedicated period-dependent ASB14 coefficients, Beta-likelihood Bayesian InSAR fusion, and Monte Carlo evacuation routing.
+- [x] **M10 (v2.0.0 Enterprise):** Structural Health Monitoring (SHM) IoT telemetry, 3D Geotechnical Stratigraphy & Resonance, Shelter Allocation OR, Structural Retrofit ROI, and INSARAG USAR Incident Command.
 
 ---
 

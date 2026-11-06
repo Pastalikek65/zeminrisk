@@ -38,6 +38,7 @@ export const StratigraphyModal: React.FC<StratigraphyModalProps> = ({
   const [fence, setFence] = useState<FenceDiagramResultData | null>(null);
   const [synthetic, setSynthetic] = useState<SyntheticBoreholeProfileData | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
 
   // Custom coordinates for synthetic borehole
   const [queryLat, setQueryLat] = useState<number>(currentLat);
@@ -46,13 +47,22 @@ export const StratigraphyModal: React.FC<StratigraphyModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setLoading(true);
+    setError(null);
     if (activeTab === 'fence') {
       getStratigraphyFence()
-        .then((res) => setFence(res))
+        .then((res) => {
+          if (!res) throw new Error('Stratigrafi kesit verisi alınamadı.');
+          setFence(res);
+        })
+        .catch((err) => setError(err.message || 'Veri yükleme hatası'))
         .finally(() => setLoading(false));
     } else {
       getStratigraphyProfile(queryLat, queryLon)
-        .then((res) => setSynthetic(res))
+        .then((res) => {
+          if (!res) throw new Error('Seçilen koordinatta stratigrafi profili bulunamadı.');
+          setSynthetic(res);
+        })
+        .catch((err) => setError(err.message || 'Koordinat sorgulama hatası'))
         .finally(() => setLoading(false));
     }
   }, [isOpen, activeTab, queryLat, queryLon]);
@@ -114,6 +124,24 @@ export const StratigraphyModal: React.FC<StratigraphyModalProps> = ({
 
         {/* Modal Body */}
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
+          {error && (
+            <div className="p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-center justify-between text-xs text-rose-300">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>{error}</span>
+              </div>
+              <button
+                onClick={() => {
+                  setQueryLat(36.205);
+                  setQueryLon(36.155);
+                }}
+                className="px-2.5 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 font-mono text-[11px]"
+              >
+                Cebrail Merkezine Dön
+              </button>
+            </div>
+          )}
+
           {loading ? (
             <div className="flex flex-col items-center justify-center h-56 text-slate-400 text-xs">
               <RefreshCw className="w-6 h-6 animate-spin text-amber-400 mb-2" />
@@ -146,43 +174,51 @@ export const StratigraphyModal: React.FC<StratigraphyModalProps> = ({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-6 gap-3 items-end h-72 pt-4 px-2 border-b border-slate-800">
-                      {fence.stations.map((st, i) => (
-                        <div key={i} className="flex flex-col items-center h-full justify-end group">
-                          {/* Station label */}
-                          <div className="text-[10px] text-slate-400 font-mono text-center truncate w-full mb-1">
-                            {st.station_name.split(' ')[0]}
-                          </div>
+                    {(() => {
+                      const maxDepth = Math.max(
+                        75,
+                        ...fence.stations.map((s) => s.bedrock_depth_m + 22)
+                      );
+                      return (
+                        <div className="grid grid-cols-6 gap-3 items-end h-72 pt-4 px-2 border-b border-slate-800">
+                          {fence.stations.map((st, i) => (
+                            <div key={i} className="flex flex-col items-center h-full justify-end group">
+                              {/* Station label */}
+                              <div className="text-[10px] text-slate-400 font-mono text-center truncate w-full mb-1">
+                                {st.station_name.split(' ')[0]}
+                              </div>
 
-                          {/* Stratigraphy Bar Stack */}
-                          <div className="w-full h-56 bg-slate-900 rounded-lg overflow-hidden border border-slate-700/80 flex flex-col relative">
-                            {/* Groundwater dashed line marker */}
-                            <div
-                              style={{ top: `${(st.groundwater_m / 50) * 100}%` }}
-                              className="absolute w-full border-t border-cyan-400 border-dashed z-10"
-                              title={`Yeraltı Suyu: -${st.groundwater_m}m`}
-                            />
+                              {/* Stratigraphy Bar Stack */}
+                              <div className="w-full h-56 bg-slate-900 rounded-lg overflow-hidden border border-slate-700/80 flex flex-col relative">
+                                {/* Groundwater dashed line marker */}
+                                <div
+                                  style={{ top: `${(st.groundwater_m / maxDepth) * 100}%` }}
+                                  className="absolute w-full border-t border-cyan-400 border-dashed z-10"
+                                  title={`Yeraltı Suyu: -${st.groundwater_m}m`}
+                                />
 
-                            {st.layers.map((lay, lIdx) => (
-                              <div
-                                key={lIdx}
-                                style={{
-                                  height: `${(lay.thickness_m / 50) * 100}%`,
-                                  backgroundColor: lay.color_hex,
-                                }}
-                                className="w-full relative transition-opacity hover:opacity-85"
-                                title={`${lay.layer_name} (${lay.depth_top_m} - ${lay.depth_bottom_m}m, Vs=${lay.vs_ms} m/s)`}
-                              />
-                            ))}
-                          </div>
+                                {st.layers.map((lay, lIdx) => (
+                                  <div
+                                    key={lIdx}
+                                    style={{
+                                      height: `${(lay.thickness_m / maxDepth) * 100}%`,
+                                      backgroundColor: lay.color_hex,
+                                    }}
+                                    className="w-full relative transition-opacity hover:opacity-85"
+                                    title={`${lay.layer_name} (${lay.depth_top_m} - ${lay.depth_bottom_m}m, Vs=${lay.vs_ms} m/s)`}
+                                  />
+                                ))}
+                              </div>
 
-                          {/* Depth to bedrock footer */}
-                          <span className="text-[10px] font-mono text-amber-400 mt-1">
-                            Anakaya: -{st.bedrock_depth_m}m
-                          </span>
+                              {/* Depth to bedrock footer */}
+                              <span className="text-[10px] font-mono text-amber-400 mt-1">
+                                Anakaya: -{st.bedrock_depth_m}m
+                              </span>
+                            </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
+                      );
+                    })()}
 
                     {/* Geotechnical Legend */}
                     <div className="grid grid-cols-2 md:grid-cols-5 gap-2 pt-2 text-[10px]">
@@ -372,7 +408,9 @@ export const StratigraphyModal: React.FC<StratigraphyModalProps> = ({
 
         {/* Footer */}
         <div className="px-6 py-3.5 border-t border-slate-800 bg-slate-950/70 flex items-center justify-between text-xs text-slate-400">
-          <span>Derin sondaj verileri Hatay İl Afet Risk Azaltma Planı (İRAP) ve TBDY-2018 standartlarındadır.</span>
+          <span>
+            <strong className="text-amber-400">SİMÜLASYON VERİSİ:</strong> Antakya graben havzası mikrobölgeleme literatürü ve TBDY-2018 zemin sınıfları referans alınarak üretilmiş sentetik geoteknik modeldir.
+          </span>
           <button
             onClick={onClose}
             className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-medium transition-colors"
@@ -384,3 +422,4 @@ export const StratigraphyModal: React.FC<StratigraphyModalProps> = ({
     </div>
   );
 };
+

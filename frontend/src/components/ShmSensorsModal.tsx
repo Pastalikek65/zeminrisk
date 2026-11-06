@@ -42,19 +42,23 @@ export const ShmSensorsModal: React.FC<ShmSensorsModalProps> = ({
   const [telemetry, setTelemetry] = useState<ShmTelemetryDetailData | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [telemetryLoading, setTelemetryLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'stations' | 'waveform' | 'psd'>('stations');
 
   useEffect(() => {
     if (!isOpen) return;
     setLoading(true);
+    setError(null);
     Promise.all([getShmStations(currentPga), getShmNetworkSummary(currentPga)])
       .then(([stList, summ]) => {
+        if (!stList || stList.length === 0) throw new Error('SHM istasyon verisi alınamadı.');
         setStations(stList);
         setSummary(summ);
         if (stList.length > 0 && !stList.some((s: ShmStationData) => s.station_id === selectedStationId)) {
           setSelectedStationId(stList[0].station_id);
         }
       })
+      .catch((err) => setError(err.message || 'SHM verileri alınamadı'))
       .finally(() => setLoading(false));
   }, [isOpen, currentPga]);
 
@@ -62,7 +66,11 @@ export const ShmSensorsModal: React.FC<ShmSensorsModalProps> = ({
     if (!isOpen || !selectedStationId) return;
     setTelemetryLoading(true);
     getShmTelemetry(selectedStationId, currentPga)
-      .then((res) => setTelemetry(res))
+      .then((res) => {
+        if (!res) throw new Error('İstasyon telemetri verisi bulunamadı.');
+        setTelemetry(res);
+      })
+      .catch((err) => setError(err.message || 'Telemetri sorgu hatası'))
       .finally(() => setTelemetryLoading(false));
   }, [isOpen, selectedStationId, currentPga]);
 
@@ -430,7 +438,9 @@ export const ShmSensorsModal: React.FC<ShmSensorsModalProps> = ({
 
         {/* Footer */}
         <div className="px-6 py-3.5 border-t border-slate-800 bg-slate-950/70 flex items-center justify-between text-xs text-slate-400">
-          <span>Veriler AFAD Deprem Dairesi ve yerel IoT telemetri şebekesinden çekilmektedir.</span>
+          <span>
+            <strong className="text-cyan-400">SİMÜLASYON VERİSİ:</strong> TBDY-2018 ve ATC-20 mühendislik modelleri referans alınarak üretilmiş sentetik dijital ikiz telemetrisidir.
+          </span>
           <button
             onClick={onClose}
             className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-medium transition-colors"

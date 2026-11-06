@@ -265,6 +265,9 @@ export const App: React.FC = () => {
     setVis('usar-ops-pulse', vis.usarOperations ?? true);
     setVis('usar-ops-circle', vis.usarOperations ?? true);
     setVis('usar-ops-labels', vis.usarOperations ?? true);
+    setVis('shm-sensors-glow', vis.shmSensors ?? true);
+    setVis('shm-sensors-circle', vis.shmSensors ?? true);
+    setVis('shm-sensors-labels', vis.shmSensors ?? true);
   };
 
   // Populate data into MapLibre
@@ -277,6 +280,7 @@ export const App: React.FC = () => {
       boreholes: GeoJSON.FeatureCollection;
       utilities: GeoJSON.FeatureCollection;
       usarOperations: GeoJSON.FeatureCollection;
+      shmSensors: GeoJSON.FeatureCollection;
       isochrones: GeoJSON.FeatureCollection;
       faultLines: GeoJSON.FeatureCollection;
       stations: GeoJSON.FeatureCollection;
@@ -299,6 +303,7 @@ export const App: React.FC = () => {
       setSourceData('boreholes-source', data.boreholes);
       setSourceData('utilities-source', data.utilities);
       setSourceData('usar-operations-source', data.usarOperations);
+      setSourceData('shm-sensors-source', data.shmSensors);
       setSourceData('isochrones-source', data.isochrones);
       setSourceData('faults-source', data.faultLines);
       setSourceData('stations-source', data.stations);
@@ -330,6 +335,7 @@ export const App: React.FC = () => {
           boreholes: result.boreholes,
           utilities: result.utilities,
           usarOperations: result.usarOperations,
+          shmSensors: result.shmSensors,
           isochrones: result.isochrones,
           faultLines: result.faultLines,
           stations: result.stations,
@@ -1119,6 +1125,80 @@ export const App: React.FC = () => {
                        Sağ Kurtarılan: <b style="color: #34d399;">${props.rescued_alive} kişi</b><br/>
                        Sahadaki Vinç: <b style="color: #fbbf24;">${props.cranes} adet</b>`
                 }
+              </div>
+            </div>`
+          )
+          .addTo(map);
+      });
+
+      // 13. Structural Health Monitoring (SHM) IoT Sensors Source & Layers
+      map.addSource('shm-sensors-source', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+
+      map.addLayer({
+        id: 'shm-sensors-glow',
+        type: 'circle',
+        source: 'shm-sensors-source',
+        paint: {
+          'circle-radius': 14,
+          'circle-color': ['get', 'marker_color'],
+          'circle-opacity': 0.35,
+          'circle-blur': 0.8,
+        },
+      });
+
+      map.addLayer({
+        id: 'shm-sensors-circle',
+        type: 'circle',
+        source: 'shm-sensors-source',
+        paint: {
+          'circle-radius': 7.5,
+          'circle-color': ['get', 'marker_color'],
+          'circle-stroke-width': 2.5,
+          'circle-stroke-color': '#ffffff',
+          'circle-opacity': 0.95,
+        },
+      });
+
+      map.addLayer({
+        id: 'shm-sensors-labels',
+        type: 'symbol',
+        source: 'shm-sensors-source',
+        layout: {
+          'text-field': ['get', 'station_id'],
+          'text-size': 10,
+          'text-offset': [0, 1.3],
+          'text-anchor': 'top',
+        },
+        paint: {
+          'text-color': '#ffffff',
+          'text-halo-color': '#0f172a',
+          'text-halo-width': 2.0,
+        },
+      });
+
+      // Click on SHM Sensor
+      map.on('click', 'shm-sensors-circle', (e) => {
+        if (!e.features || e.features.length === 0) return;
+        const props = e.features[0].properties as any;
+        const coords = e.lngLat;
+        new Popup({ className: 'custom-popup', maxWidth: '320px' })
+          .setLngLat(coords)
+          .setHTML(
+            `<div style="font-family: sans-serif; padding: 4px;">
+              <div style="font-size: 11px; font-weight: 800; color: ${props.marker_color}; text-transform: uppercase;">
+                📶 SHM IOT İVMEÖLÇER İSTASYONU
+              </div>
+              <div style="font-size: 13px; font-weight: 700; color: #fff; margin: 2px 0 6px 0;">${props.station_id}: ${props.name}</div>
+              <div style="font-size: 11px; color: #94a3b8; line-height: 1.5;">
+                Tip: <b style="color: #cbd5e1;">${props.structure_type} (${props.floors} Kat)</b><br/>
+                Güvenlik Etiketi: <b style="color: ${props.marker_color};">${props.status_tr}</b><br/>
+                Frekans Kayması: <b style="color: #fbbf24;">-${props.frequency_drop_pct}%</b> (${props.baseline_frequency_hz}Hz → ${props.current_frequency_hz}Hz)<br/>
+                Rijitlik Koruma: <b style="color: #38bdf8;">%${props.stiffness_retention_pct}</b><br/>
+                Çatı PFA / Zemin PGA: <b style="color: #fff;">${props.roof_pfa_g}g / ${props.ground_pga_g}g</b><br/>
+                Maksimum Öteleme (IDR): <b style="color: ${props.max_idr_pct >= 1.2 ? '#f87171' : '#34d399'};">%${props.max_idr_pct}</b>
               </div>
             </div>`
           )

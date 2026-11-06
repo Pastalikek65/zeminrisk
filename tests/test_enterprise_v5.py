@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from fastapi.testclient import TestClient
+from zemin.api import app
 from zemin.shelter_allocation import solve_shelter_allocation
 from zemin.shm_sensors import (
     get_shm_network_summary,
@@ -100,3 +102,45 @@ def test_usar_spatial_geojson() -> None:
     types = {f["properties"]["type"] for f in geojson["features"]}
     assert "SECTOR_HQ" in types
     assert "ACOUSTIC_SIGNAL" in types
+
+
+def test_api_endpoints_http_contract() -> None:
+    """Test HTTP API contract, status codes, and 404/400 validation."""
+    client = TestClient(app)
+
+    # 1. SHM Telemetry 404 on invalid ID
+    res_404 = client.get("/api/v1/shm/telemetry/INVALID_STATION_ID")
+    assert res_404.status_code == 404
+
+    # 2. SHM Telemetry 200 on valid ID
+    res_200 = client.get("/api/v1/shm/telemetry/SHM-01")
+    assert res_200.status_code == 200
+    data_shm = res_200.json()
+    assert data_shm["station"]["station_id"] == "SHM-01"
+    assert len(data_shm["waveform"]) == 100
+
+    # 3. SHM Stations GeoJSON endpoint
+    res_shm_geo = client.get("/api/v1/shm/stations-geojson?pga_g=1.05")
+    assert res_shm_geo.status_code == 200
+    shm_geo = res_shm_geo.json()
+    assert shm_geo["type"] == "FeatureCollection"
+    assert len(shm_geo["features"]) >= 8
+
+    # 4. Stratigraphy out-of-bounds coordinate returns 400
+    res_strat_oob = client.get("/api/v1/geotech/stratigraphy/profile?lat=35.0&lon=35.0")
+    assert res_strat_oob.status_code == 400
+
+    # 5. Stratigraphy valid coordinate returns 200
+    res_strat_ok = client.get("/api/v1/geotech/stratigraphy/profile?lat=36.205&lon=36.155")
+    assert res_strat_ok.status_code == 200
+    strat_data = res_strat_ok.json()
+    assert strat_data["tbdy_soil_class"] in ["ZD", "ZE"]
+
+    # 6. Shelter optimization returns 200
+    res_shelter = client.get("/api/v1/shelter/optimization?pga_g=1.05")
+    assert res_shelter.status_code == 200
+
+    # 7. USAR GeoJSON returns 200
+    res_usar = client.get("/api/v1/sar/incident-geojson?pga_g=1.05")
+    assert res_usar.status_code == 200
+    assert res_usar.json()["type"] == "FeatureCollection"

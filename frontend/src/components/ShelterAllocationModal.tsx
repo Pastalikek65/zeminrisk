@@ -32,13 +32,19 @@ export const ShelterAllocationModal: React.FC<ShelterAllocationModalProps> = ({
 }) => {
   const [plan, setPlan] = useState<ShelterOptimizationPlanData | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<string>('ALL');
 
   useEffect(() => {
     if (!isOpen) return;
     setLoading(true);
+    setError(null);
     getShelterOptimization(currentPga)
-      .then((res) => setPlan(res))
+      .then((res) => {
+        if (!res) throw new Error('Barınma optimizasyon planı oluşturulamadı.');
+        setPlan(res);
+      })
+      .catch((err) => setError(err.message || 'Optimizasyon hatası'))
       .finally(() => setLoading(false));
   }, [isOpen, currentPga]);
 
@@ -287,7 +293,9 @@ export const ShelterAllocationModal: React.FC<ShelterAllocationModalProps> = ({
 
         {/* Footer */}
         <div className="px-6 py-3.5 border-t border-slate-800 bg-slate-950/70 flex items-center justify-between text-xs text-slate-400">
-          <span>Tahsisi yapılan rotalar AFAD Acil Tahliye Koridorları ve Kızılay lojistik şebekesiyle senkronizedir.</span>
+          <span>
+            <strong className="text-indigo-400">SİMÜLASYON VERİSİ:</strong> UN SPHERE asgari insani yardım standartları ve yöneylem araştırması kapasite kısıtlı modelidir.
+          </span>
           <button
             onClick={onClose}
             className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-medium transition-colors"
@@ -299,3 +307,4 @@ export const ShelterAllocationModal: React.FC<ShelterAllocationModalProps> = ({
     </div>
   );
 };
+

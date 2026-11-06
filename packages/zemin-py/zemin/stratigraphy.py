@@ -149,6 +149,16 @@ def _haversine_m(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
 
 def interpolate_subsurface_profile(lat: float, lon: float) -> SyntheticBoreholeProfile:
     """Interpolate continuous 3D geotechnical stratigraphy at any coordinate."""
+    # Check coverage area: must be within 25 km of surveyed Antakya basin borehole network
+    min_dist_m = min(
+        _haversine_m(lon, lat, node["lon"], node["lat"]) for node in BOREHOLE_STRAT_NODES
+    )
+    if min_dist_m > 25000.0:
+        raise ValueError(
+            f"Koordinat ({lat:.3f}, {lon:.3f}) Antakya graben havzası mikrobölgeleme "
+            f"kapsama alanı dışındadır (mesafe: {min_dist_m / 1000:.1f} km > 25 km)."
+        )
+
     weights: list[float] = []
     for node in BOREHOLE_STRAT_NODES:
         dist = max(30.0, _haversine_m(lon, lat, node["lon"], node["lat"]))
