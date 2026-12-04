@@ -5,11 +5,11 @@ import {
   TrendingDown,
   Trash2,
   X,
-  Compass,
-  Layers,
+  Activity,
+  Play,
 } from 'lucide-react';
 
-export type GisToolMode = 'none' | 'distance' | 'area' | 'transect';
+export type GisToolMode = 'none' | 'distance' | 'area' | 'transect' | 'fault';
 
 interface GisToolboxProps {
   activeTool: GisToolMode;
@@ -17,6 +17,8 @@ interface GisToolboxProps {
   measurementResult: string | null;
   onClear: () => void;
   onOpenTransectModal?: () => void;
+  onSimulateCustomFault?: () => void;
+  faultVertexCount?: number;
 }
 
 export const GisToolbox: React.FC<GisToolboxProps> = ({
@@ -25,6 +27,8 @@ export const GisToolbox: React.FC<GisToolboxProps> = ({
   measurementResult,
   onClear,
   onOpenTransectModal,
+  onSimulateCustomFault,
+  faultVertexCount = 0,
 }) => {
   const [isOpen, setIsOpen] = useState<boolean>(true);
 
@@ -61,7 +65,7 @@ export const GisToolbox: React.FC<GisToolboxProps> = ({
       </div>
 
       {/* Tool Buttons */}
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-2 gap-1.5">
         <button
           onClick={() => onSelectTool(activeTool === 'distance' ? 'none' : 'distance')}
           className={`p-2 rounded-lg flex flex-col items-center gap-1 text-[10px] font-medium transition-all ${
@@ -95,10 +99,22 @@ export const GisToolbox: React.FC<GisToolboxProps> = ({
           <TrendingDown className="w-4 h-4 text-amber-400" />
           <span>Zemin Kesiti</span>
         </button>
+
+        <button
+          onClick={() => onSelectTool(activeTool === 'fault' ? 'none' : 'fault')}
+          className={`p-2 rounded-lg flex flex-col items-center gap-1 text-[10px] font-medium transition-all ${
+            activeTool === 'fault'
+              ? 'bg-rose-500 text-white font-bold shadow-md shadow-rose-500/30'
+              : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
+          }`}
+        >
+          <Activity className="w-4 h-4 text-rose-400" />
+          <span>Fay Çiz</span>
+        </button>
       </div>
 
       {/* Real-time Result or Instructions */}
-      <div className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 text-[11px] leading-relaxed">
+      <div className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 text-[11px] leading-relaxed space-y-2">
         {activeTool === 'distance' && !measurementResult && (
           <span className="text-slate-400">
             Haritada <strong className="text-cyan-300">2 veya daha fazla noktaya</strong> tıklayarak güzergah mesafesini ölçün.
@@ -108,6 +124,22 @@ export const GisToolbox: React.FC<GisToolboxProps> = ({
           <span className="text-slate-400">
             Haritada <strong className="text-cyan-300">en az 3 köşe noktasına</strong> tıklayarak sıvılaşma veya tampon parsel alanını ölçün.
           </span>
+        )}
+        {activeTool === 'fault' && (
+          <div className="space-y-2">
+            <span className="text-slate-400 block">
+              Haritada <strong className="text-rose-300">2 veya daha fazla kırılma noktası</strong> seçerek özel fay izi çizin ({faultVertexCount} nokta).
+            </span>
+            {faultVertexCount >= 2 && onSimulateCustomFault && (
+              <button
+                onClick={onSimulateCustomFault}
+                className="w-full py-1.5 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Play className="w-3.5 h-3.5" />
+                Fay İziyle Simüle Et
+              </button>
+            )}
+          </div>
         )}
         {measurementResult && (
           <div className="flex items-center justify-between">
@@ -126,7 +158,7 @@ export const GisToolbox: React.FC<GisToolboxProps> = ({
         )}
         {activeTool === 'none' && (
           <span className="text-slate-400">
-            Mesafe veya alan hesaplamak için yukarıdan bir ölçüm aracı seçin.
+            Mesafe, alan veya özel fay kırılma hattı için yukarıdan bir araç seçin.
           </span>
         )}
       </div>

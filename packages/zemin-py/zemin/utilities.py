@@ -152,6 +152,65 @@ ANTAKYA_UTILITY_PIPELINES: list[PipeSegment] = [
     ),
 ]
 
+ISTANBUL_UTILITY_PIPELINES: list[PipeSegment] = [
+    PipeSegment(
+        id="IST-WAT-01",
+        network_type="potable_water",
+        name="İSKİ İkitelli - Bakırköy Ana İsale Hattı",
+        material="Ductile_Iron",
+        diameter_mm=1200,
+        length_km=11.4,
+        coordinates=[[28.795, 41.062], [28.835, 41.021], [28.875, 40.985]],
+        is_critical_feed=True,
+    ),
+    PipeSegment(
+        id="IST-WAT-02",
+        network_type="potable_water",
+        name="Avcılar - Küçükçekmece Kıyı Dağıtım Kolektörü",
+        material="Cast_Iron",
+        diameter_mm=500,
+        length_km=6.8,
+        coordinates=[[28.705, 40.982], [28.738, 40.990], [28.772, 40.998]],
+        is_critical_feed=True,
+    ),
+    PipeSegment(
+        id="IST-WAT-03",
+        network_type="potable_water",
+        name="Zeytinburnu - Fatih Tarihi Yarımada Şebeke Kolu",
+        material="Asbestos_Cement",
+        diameter_mm=400,
+        length_km=5.5,
+        coordinates=[[28.902, 40.994], [28.928, 41.005], [28.952, 41.012]],
+        is_critical_feed=False,
+    ),
+    PipeSegment(
+        id="IST-GAS-01",
+        network_type="natural_gas",
+        name="İGDAŞ Silivri - Avcılar Yüksek Basınç Çelik Hattı",
+        material="Welded_Steel",
+        diameter_mm=600,
+        length_km=14.2,
+        coordinates=[[28.650, 41.010], [28.720, 41.002], [28.795, 40.998]],
+        is_critical_feed=True,
+    ),
+    PipeSegment(
+        id="IST-GAS-02",
+        network_type="natural_gas",
+        name="Kadıköy - Maltepe Sahil HDPE Dağıtım Ağı",
+        material="HDPE",
+        diameter_mm=250,
+        length_km=8.6,
+        coordinates=[[29.030, 40.988], [29.085, 40.962], [29.135, 40.935]],
+        is_critical_feed=False,
+    ),
+]
+
+
+def _pipelines_for_region(region: str) -> list[PipeSegment]:
+    if region.strip().lower() == "istanbul":
+        return ISTANBUL_UTILITY_PIPELINES
+    return ANTAKYA_UTILITY_PIPELINES
+
 
 def calculate_pipeline_damage(
     pipe: PipeSegment,
@@ -230,8 +289,13 @@ def calculate_pipeline_damage(
     )
 
 
-def assess_all_utility_networks(pga_g: float = 1.05) -> dict[str, Any]:
-    """Assess all municipal utility networks under current ground motion."""
+def assess_all_utility_networks(
+    pga_g: float = 1.05,
+    region: str = "antakya",
+) -> dict[str, Any]:
+    """Assess municipal utility networks under current ground motion."""
+    reg = region.strip().lower() or "antakya"
+    pipelines = _pipelines_for_region(reg)
     assessments: list[PipeDamageAssessment] = []
     total_km = 0.0
     water_breaks = 0
@@ -239,7 +303,7 @@ def assess_all_utility_networks(pga_g: float = 1.05) -> dict[str, Any]:
     gas_breaks = 0
     gas_leaks = 0
 
-    for pipe in ANTAKYA_UTILITY_PIPELINES:
+    for pipe in pipelines:
         ass = calculate_pipeline_damage(pipe, pga_g=pga_g)
         assessments.append(ass)
         total_km += pipe.length_km
@@ -250,8 +314,6 @@ def assess_all_utility_networks(pga_g: float = 1.05) -> dict[str, Any]:
             gas_breaks += ass.expected_breaks
             gas_leaks += ass.expected_leaks
 
-    # Water service outage estimation
-    # When water breaks exceed 5, central basin loses firefighting water pressure
     firefighting_water_loss_pct = min(100.0, round((water_breaks * 16.5), 1))
     gas_explosion_hazard_level = (
         "YÜKSEK (Acil Bölgesel Vana Kapatma Gerekli)"
@@ -260,6 +322,7 @@ def assess_all_utility_networks(pga_g: float = 1.05) -> dict[str, Any]:
     )
 
     return {
+        "region": reg,
         "scenario_pga_g": pga_g,
         "total_pipeline_length_km": round(total_km, 1),
         "potable_water_summary": {
@@ -284,11 +347,14 @@ def assess_all_utility_networks(pga_g: float = 1.05) -> dict[str, Any]:
     }
 
 
-def get_utility_network_geojson(pga_g: float = 1.05) -> dict[str, Any]:
+def get_utility_network_geojson(
+    pga_g: float = 1.05,
+    region: str = "antakya",
+) -> dict[str, Any]:
     """Return GeoJSON FeatureCollection of utility pipelines with damage attributes."""
     features: list[dict[str, Any]] = []
 
-    for pipe in ANTAKYA_UTILITY_PIPELINES:
+    for pipe in _pipelines_for_region(region):
         ass = calculate_pipeline_damage(pipe, pga_g=pga_g)
         color = (
             "#ef4444"
@@ -320,5 +386,6 @@ def get_utility_network_geojson(pga_g: float = 1.05) -> dict[str, Any]:
 
     return {
         "type": "FeatureCollection",
+        "metadata": {"region": region.strip().lower() or "antakya"},
         "features": features,
     }

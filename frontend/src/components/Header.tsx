@@ -1,33 +1,45 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Activity,
-  Clock,
-  Navigation,
-  ShieldCheck,
-  Database,
+  Award,
   Building,
+  ChevronDown,
+  ClipboardCheck,
+  Clock,
+  Cpu,
+  Database,
+  Disc,
+  Download,
   FileText,
-  Ruler,
+  Flame,
+  HeartPulse,
+  Home,
+  Layers,
+  Mountain,
+  Navigation,
   Radio,
   Route,
-  Download,
+  Ruler,
   Scale,
-  Mountain,
-  Truck,
-  Flame,
-  Video,
   Shield,
-  Disc,
-  HeartPulse,
-  Cpu,
-  Layers,
-  Home,
+  ShieldCheck,
+  Sliders,
+  Truck,
+  Video,
+  Wrench,
 } from 'lucide-react';
+import { DataProvenanceResponse } from '../types';
+
+type MenuGroup = 'analysis' | 'engineering' | 'operations' | 'data' | null;
 
 interface HeaderProps {
   currentCoordinates: { lat: number; lng: number };
   isLiveApi: boolean;
   activeScenarioName: string;
+  activeRegion?: 'antakya' | 'istanbul';
+  provenance?: DataProvenanceResponse | null;
+  onOpenCustomSim?: () => void;
+  onOpenValidation?: () => void;
   onOpenInventory?: () => void;
   onOpenReport?: () => void;
   onToggleGisTools?: () => void;
@@ -50,12 +62,17 @@ interface HeaderProps {
   onOpenShm?: () => void;
   onOpenStratigraphy?: () => void;
   onOpenShelterAllocation?: () => void;
+  onOpenFieldInspection?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   currentCoordinates,
   isLiveApi,
-  activeScenarioName,
+  activeScenarioName: _activeScenarioName,
+  activeRegion = 'antakya',
+  provenance,
+  onOpenCustomSim,
+  onOpenValidation,
   onOpenInventory,
   onOpenReport,
   onToggleGisTools,
@@ -78,8 +95,11 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenShm,
   onOpenStratigraphy,
   onOpenShelterAllocation,
+  onOpenFieldInspection,
 }) => {
   const [utcTime, setUtcTime] = useState<string>('');
+  const [openMenu, setOpenMenu] = useState<MenuGroup>(null);
+  const navRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const updateTime = () => {
@@ -92,28 +112,62 @@ export const Header: React.FC<HeaderProps> = ({
     return () => clearInterval(interval);
   }, []);
 
+  useEffect(() => {
+    const handleOutsideClick = (ev: MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(ev.target as Node)) {
+        setOpenMenu(null);
+      }
+    };
+    const handleEscape = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setOpenMenu(null);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, []);
+
+  const toggleMenu = (group: Exclude<MenuGroup, null>) => {
+    setOpenMenu((prev) => (prev === group ? null : group));
+  };
+
+  const runItem = (fn?: () => void) => {
+    setOpenMenu(null);
+    fn?.();
+  };
+
+  const regionSubtitle =
+    activeRegion === 'istanbul'
+      ? 'İstanbul Marmara Sismik & Geoteknik Dijital İkiz Platformu'
+      : 'Antakya Sismik & Geoteknik Dijital İkiz Platformu';
+
   return (
     <header className="header-container">
       <div className="header-brand">
-        <div className="brand-logo">
-          <Activity size={22} className="logo-icon text-cyan-400" />
+        <div className="brand-logo-glow shrink-0">
+          <Activity size={20} className="logo-icon text-cyan-400" />
         </div>
-        <div className="brand-text">
-          <h1 className="brand-title">
+        <div className="brand-text shrink-0">
+          <h1 className="brand-title leading-tight">
             ZEMIN<span className="text-cyan-400">RISK</span>
             <span className="version-pill">4D TWIN v3.2</span>
           </h1>
-          <p className="brand-subtitle">
-            Antakya Sismik & Geoteknik Dijital İkiz Platformu
-          </p>
+          <p className="brand-subtitle hidden md:block">{regionSubtitle}</p>
         </div>
 
-        {/* Global Action Toolbar */}
-        <div className="flex items-center gap-1.5 ml-4 border-l border-slate-700/80 pl-4 flex-wrap">
+        {/* Clean Toolbar: Quick Actions + 4 Categorized Dropdown Menus */}
+        <nav
+          ref={navRef}
+          aria-label="Ana Komuta Menüsü"
+          className="flex items-center gap-1.5 ml-3 border-l border-slate-700/80 pl-3"
+        >
           {onOpenLiveSeismic && (
             <button
+              type="button"
               onClick={onOpenLiveSeismic}
-              className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 hover:text-white border border-rose-500/40 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-rose-950/40 relative"
+              className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 hover:text-white border border-rose-500/40 text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap"
               title="Canlı Sismik İzleme ve Erken Uyarı Akışı"
             >
               <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping inline-block" />
@@ -121,214 +175,330 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {onOpenInventory && (
+          {onOpenCustomSim && (
             <button
-              onClick={onOpenInventory}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md"
-              title="Antakya Yapı Envanteri ve Hasar Filtreleri"
+              type="button"
+              onClick={onOpenCustomSim}
+              className="px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 hover:text-white border border-cyan-500/40 text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap"
+              title="Özel Deprem Simülasyonu ve Yeni Bölge İndirme"
             >
-              <Building className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Envanter</span>
+              <Sliders className="w-3.5 h-3.5 text-cyan-400" />
+              <span className="hidden lg:inline">Özel Sim.</span>
+            </button>
+          )}
+
+          {onOpenValidation && (
+            <button
+              type="button"
+              onClick={onOpenValidation}
+              className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 hover:text-white border border-emerald-500/40 text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap"
+              title="6 Şubat 2023 23.167 Gerçek Yapı Doğrulama Kıyaslaması"
+            >
+              <Award className="w-3.5 h-3.5 text-emerald-400" />
+              <span>2023 Doğrulama</span>
             </button>
           )}
 
           {onOpenReport && (
             <button
+              type="button"
               onClick={onOpenReport}
-              className="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 text-rose-200 hover:text-white border border-rose-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-rose-950/40"
+              className="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 text-rose-200 hover:text-white border border-rose-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap"
               title="Resmi AFAD ve Belediye Afet Değerlendirme Raporu"
             >
               <FileText className="w-3.5 h-3.5 text-rose-400" />
-              <span>Afet Raporu</span>
+              <span className="hidden xl:inline">Afet Raporu</span>
             </button>
           )}
 
-          {onOpenCompare && (
+          {/* Dropdown 1: Analiz */}
+          <div className="relative">
             <button
-              onClick={onOpenCompare}
-              className="px-2.5 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900/80 text-amber-200 hover:text-white border border-amber-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md"
-              title="4 Benchmark Deprem Senaryosunu Yan Yana Kıyasla"
+              type="button"
+              aria-expanded={openMenu === 'analysis'}
+              onClick={() => toggleMenu('analysis')}
+              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 transition-all whitespace-nowrap ${
+                openMenu === 'analysis' || isWavePlayerActive || isGisToolsActive || isTerrainActive
+                  ? 'bg-slate-800 text-cyan-300 border-cyan-500/60'
+                  : 'bg-slate-900/90 hover:bg-slate-800 text-slate-200 border-slate-700'
+              }`}
             >
-              <Scale className="w-3.5 h-3.5 text-amber-400" />
-              <span>Kıyaslama</span>
+              <Scale className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Analiz</span>
+              <ChevronDown className="w-3 h-3 opacity-70" />
             </button>
-          )}
+            {openMenu === 'analysis' && (
+              <div className="absolute left-0 mt-1.5 w-56 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-xl py-1.5 z-50 text-xs">
+                {onOpenCompare && (
+                  <button
+                    type="button"
+                    onClick={() => runItem(onOpenCompare)}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-800 text-slate-200 flex items-center gap-2"
+                  >
+                    <Scale className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Senaryo Kıyaslama Matrisi</span>
+                  </button>
+                )}
+                {onToggleWavePlayer && (
+                  <button
+                    type="button"
+                    onClick={() => runItem(onToggleWavePlayer)}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-800 text-slate-200 flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Radio className="w-3.5 h-3.5 text-rose-400" />
+                      <span>4D Dalga Yayılımı</span>
+                    </span>
+                    {isWavePlayerActive && <span className="text-[10px] text-rose-400 font-bold">Açık</span>}
+                  </button>
+                )}
+                {onToggleGisTools && (
+                  <button
+                    type="button"
+                    onClick={() => runItem(onToggleGisTools)}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-800 text-slate-200 flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Ruler className="w-3.5 h-3.5 text-cyan-400" />
+                      <span>Ölçüm & Fay Çizim Araçları</span>
+                    </span>
+                    {isGisToolsActive && <span className="text-[10px] text-cyan-400 font-bold">Açık</span>}
+                  </button>
+                )}
+                {onToggleTerrain && (
+                  <button
+                    type="button"
+                    onClick={() => runItem(onToggleTerrain)}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-800 text-slate-200 flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Mountain className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>3D Yeryüzü (DEM)</span>
+                    </span>
+                    {isTerrainActive && <span className="text-[10px] text-emerald-400 font-bold">Açık</span>}
+                  </button>
+                )}
+                {onToggleCinematicTour && (
+                  <button
+                    type="button"
+                    onClick={() => runItem(onToggleCinematicTour)}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-800 text-slate-200 flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Video className="w-3.5 h-3.5 text-sky-400" />
+                      <span>3D Sinematik Drone Turu</span>
+                    </span>
+                    {isCinematicTourActive && <span className="text-[10px] text-sky-400 font-bold">Açık</span>}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
 
-          {onOpenExport && (
+          {/* Dropdown 2: Mühendislik */}
+          <div className="relative">
             <button
-              onClick={onOpenExport}
-              className="px-2.5 py-1.5 rounded-lg bg-purple-950/60 hover:bg-purple-900/80 text-purple-200 hover:text-white border border-purple-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md"
-              title="QGIS / ArcGIS GeoJSON ve CSV Veri İndirme Merkezi"
+              type="button"
+              aria-expanded={openMenu === 'engineering'}
+              onClick={() => toggleMenu('engineering')}
+              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 transition-all whitespace-nowrap ${
+                openMenu === 'engineering'
+                  ? 'bg-slate-800 text-teal-300 border-teal-500/60'
+                  : 'bg-slate-900/90 hover:bg-slate-800 text-slate-200 border-slate-700'
+              }`}
+            >
+              <Wrench className="w-3.5 h-3.5 text-teal-400" />
+              <span>Mühendislik</span>
+              <ChevronDown className="w-3 h-3 opacity-70" />
+            </button>
+            {openMenu === 'engineering' && (
+              <div className="absolute left-0 mt-1.5 w-60 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-xl py-1.5 z-50 text-xs">
+                {onOpenRetrofit && (
+                  <button
+                    type="button"
+                    onClick={() => runItem(onOpenRetrofit)}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-800 text-slate-200 flex items-center gap-2"
+                  >
+                    <Shield className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Güçlendirme & Knapsack ROI</span>
+                  </button>
+                )}
+                {onOpenRemediation && (
+                  <button
+                    type="button"
+                    onClick={() => runItem(onOpenRemediation)}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-800 text-slate-200 flex items-center gap-2"
+                  >
+                    <Disc className="w-3.5 h-3.5 text-teal-400" />
+                    <span>Geoteknik Zemin İyileştirme</span>
+                  </button>
+                )}
+                {onOpenStratigraphy && (
+                  <button
+                    type="button"
+                    onClick={() => runItem(onOpenStratigraphy)}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-800 text-slate-200 flex items-center gap-2"
+                  >
+                    <Layers className="w-3.5 h-3.5 text-amber-400" />
+                    <span>3D Stratigrafi & Rezonans Kesiti</span>
+                  </button>
+                )}
+                {onOpenShm && (
+                  <button
+                    type="button"
+                    onClick={() => runItem(onOpenShm)}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-800 text-slate-200 flex items-center gap-2"
+                  >
+                    <Cpu className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>SHM Yapı Sağlığı Sensörleri</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Dropdown 3: Operasyon */}
+          <div className="relative">
+            <button
+              type="button"
+              aria-expanded={openMenu === 'operations'}
+              onClick={() => toggleMenu('operations')}
+              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 transition-all whitespace-nowrap ${
+                openMenu === 'operations'
+                  ? 'bg-slate-800 text-orange-300 border-orange-500/60'
+                  : 'bg-slate-900/90 hover:bg-slate-800 text-slate-200 border-slate-700'
+              }`}
+            >
+              <HeartPulse className="w-3.5 h-3.5 text-orange-400" />
+              <span>Operasyon</span>
+              <ChevronDown className="w-3 h-3 opacity-70" />
+            </button>
+            {openMenu === 'operations' && (
+              <div className="absolute left-0 mt-1.5 w-60 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-xl py-1.5 z-50 text-xs">
+                {onOpenEvacuation && (
+                  <button
+                    type="button"
+                    onClick={() => runItem(onOpenEvacuation)}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-800 text-slate-200 flex items-center gap-2"
+                  >
+                    <Route className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Acil Tahliye Koridoru</span>
+                  </button>
+                )}
+                {onOpenShelterAllocation && (
+                  <button
+                    type="button"
+                    onClick={() => runItem(onOpenShelterAllocation)}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-800 text-slate-200 flex items-center gap-2"
+                  >
+                    <Home className="w-3.5 h-3.5 text-indigo-400" />
+                    <span>Çadır Kent Tahliye Dağıtımı</span>
+                  </button>
+                )}
+                {onOpenDebrisLogistics && (
+                  <button
+                    type="button"
+                    onClick={() => runItem(onOpenDebrisLogistics)}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-800 text-slate-200 flex items-center gap-2"
+                  >
+                    <Truck className="w-3.5 h-3.5 text-orange-400" />
+                    <span>Enkaz Kaldırma Lojistiği</span>
+                  </button>
+                )}
+                {onOpenUsar && (
+                  <button
+                    type="button"
+                    onClick={() => runItem(onOpenUsar)}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-800 text-slate-200 flex items-center gap-2"
+                  >
+                    <HeartPulse className="w-3.5 h-3.5 text-red-400" />
+                    <span>USAR Arama-Kurtarma Komuta</span>
+                  </button>
+                )}
+                {onOpenSecondaryHazards && (
+                  <button
+                    type="button"
+                    onClick={() => runItem(onOpenSecondaryHazards)}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-800 text-slate-200 flex items-center gap-2"
+                  >
+                    <Flame className="w-3.5 h-3.5 text-rose-400" />
+                    <span>Yangın, Tsunami &amp; Heyelan</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Dropdown 4: Veri & Rapor */}
+          <div className="relative">
+            <button
+              type="button"
+              aria-expanded={openMenu === 'data'}
+              onClick={() => toggleMenu('data')}
+              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 transition-all whitespace-nowrap ${
+                openMenu === 'data'
+                  ? 'bg-slate-800 text-purple-300 border-purple-500/60'
+                  : 'bg-slate-900/90 hover:bg-slate-800 text-slate-200 border-slate-700'
+              }`}
             >
               <Download className="w-3.5 h-3.5 text-purple-400" />
-              <span>CBS İndir</span>
+              <span>Veri &amp; Rapor</span>
+              <ChevronDown className="w-3 h-3 opacity-70" />
             </button>
-          )}
-
-          {onToggleTerrain && (
-            <button
-              onClick={onToggleTerrain}
-              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md ${
-                isTerrainActive
-                  ? 'bg-emerald-600 text-white border-emerald-500 shadow-emerald-600/30'
-                  : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 hover:text-white border-slate-700'
-              }`}
-              title="3D Yeryüzü Yükselti Modeli (DEM / Hillshade) Aç/Kapat"
-            >
-              <Mountain className="w-3.5 h-3.5 text-emerald-400" />
-              <span>{isTerrainActive ? '3D Arazi: Açık' : '3D Arazi'}</span>
-            </button>
-          )}
-
-          {onToggleGisTools && (
-            <button
-              onClick={onToggleGisTools}
-              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md ${
-                isGisToolsActive
-                  ? 'bg-cyan-500 text-white border-cyan-400 shadow-cyan-500/30'
-                  : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 hover:text-white border-slate-700'
-              }`}
-              title="Mesafe, Alan ve Zemin Kesiti Ölçüm Araçları"
-            >
-              <Ruler className="w-3.5 h-3.5 text-cyan-300" />
-              <span>Ölçüm</span>
-            </button>
-          )}
-
-          {onToggleWavePlayer && (
-            <button
-              onClick={onToggleWavePlayer}
-              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md ${
-                isWavePlayerActive
-                  ? 'bg-rose-600 text-white border-rose-500 shadow-rose-600/30'
-                  : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 hover:text-white border-slate-700'
-              }`}
-              title="4D Deprem Dalgası Yayılımı ve Canlı Sismogram Oynatıcısı"
-            >
-              <Radio className="w-3.5 h-3.5 text-rose-400" />
-              <span>4D Dalga</span>
-            </button>
-          )}
-
-          {onOpenEvacuation && (
-            <button
-              onClick={onOpenEvacuation}
-              className="px-2.5 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-200 hover:text-white border border-emerald-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-emerald-950/40"
-              title="Monte Carlo Acil Tahliye ve Enkaz Koridoru Planlayıcı"
-            >
-              <Route className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Tahliye</span>
-            </button>
-          )}
-
-          {onOpenDebrisLogistics && (
-            <button
-              onClick={onOpenDebrisLogistics}
-              className="px-2.5 py-1.5 rounded-lg bg-orange-950/60 hover:bg-orange-900/80 text-orange-200 hover:text-white border border-orange-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-orange-950/40"
-              title="Enkaz Kaldırma ve İş Makinesi Sevk Planlayıcı"
-            >
-              <Truck className="w-3.5 h-3.5 text-orange-400" />
-              <span>Enkaz Lojistiği</span>
-            </button>
-          )}
-
-          {onOpenSecondaryHazards && (
-            <button
-              onClick={onOpenSecondaryHazards}
-              className="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 text-rose-200 hover:text-white border border-rose-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-rose-950/40"
-              title="Deprem Sonrası Yangın (Hamada) & Yarseli Barajı Taşkın Riski"
-            >
-              <Flame className="w-3.5 h-3.5 text-rose-400" />
-              <span>Yangın & Taşkın</span>
-            </button>
-          )}
-
-          {onToggleCinematicTour && (
-            <button
-              onClick={onToggleCinematicTour}
-              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md ${
-                isCinematicTourActive
-                  ? 'bg-sky-500 text-white border-sky-400 shadow-sky-500/30'
-                  : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 hover:text-white border-slate-700'
-              }`}
-              title="3D Sinematik Denetim Kamerası Drone Turu"
-            >
-              <Video className="w-3.5 h-3.5 text-sky-400" />
-              <span>3D Tur</span>
-            </button>
-          )}
-
-          {onOpenRetrofit && (
-            <button
-              onClick={onOpenRetrofit}
-              className="px-2.5 py-1.5 rounded-lg bg-cyan-950/60 hover:bg-cyan-900/80 text-cyan-200 hover:text-white border border-cyan-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-cyan-950/40"
-              title="Yapı Güçlendirme ve Kentsel Dönüşüm ROI Karar Simülatörü"
-            >
-              <Shield className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Güçlendirme</span>
-            </button>
-          )}
-
-          {onOpenRemediation && (
-            <button
-              onClick={onOpenRemediation}
-              className="px-2.5 py-1.5 rounded-lg bg-teal-950/60 hover:bg-teal-900/80 text-teal-200 hover:text-white border border-teal-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-teal-950/40"
-              title="Geoteknik Zemin İyileştirme ve Sıvılaşma Önleme Laboratuvarı"
-            >
-              <Disc className="w-3.5 h-3.5 text-teal-400" />
-              <span>Zemin İyileştirme</span>
-            </button>
-          )}
-
-          {onOpenUsar && (
-            <button
-              onClick={onOpenUsar}
-              className="px-2.5 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/80 text-red-200 hover:text-white border border-red-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-red-950/40"
-              title="INSARAG / AFAD Arama-Kurtarma (USAR) Saha Komuta Paneli"
-            >
-              <HeartPulse className="w-3.5 h-3.5 text-red-400" />
-              <span>USAR Komuta</span>
-            </button>
-          )}
-
-          {onOpenShm && (
-            <button
-              onClick={onOpenShm}
-              className="px-2.5 py-1.5 rounded-lg bg-cyan-950/60 hover:bg-cyan-900/80 text-cyan-200 hover:text-white border border-cyan-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-cyan-950/40"
-              title="Yapı Sağlığı İzleme (SHM) & IoT İvmeölçer Ağı"
-            >
-              <Cpu className="w-3.5 h-3.5 text-cyan-400" />
-              <span>SHM Sensörleri</span>
-            </button>
-          )}
-
-          {onOpenStratigraphy && (
-            <button
-              onClick={onOpenStratigraphy}
-              className="px-2.5 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900/80 text-amber-200 hover:text-white border border-amber-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-amber-950/40"
-              title="3D Geoteknik Stratigrafi & Anakaya Rezonans Kesiti"
-            >
-              <Layers className="w-3.5 h-3.5 text-amber-400" />
-              <span>3D Stratigrafi</span>
-            </button>
-          )}
-
-          {onOpenShelterAllocation && (
-            <button
-              onClick={onOpenShelterAllocation}
-              className="px-2.5 py-1.5 rounded-lg bg-indigo-950/60 hover:bg-indigo-900/80 text-indigo-200 hover:text-white border border-indigo-700/60 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-md shadow-indigo-950/40"
-              title="Acil Barınma & Çadır Kent Tahliye Dağıtım Optimizasyonu"
-            >
-              <Home className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Çadır Tahliye</span>
-            </button>
-          )}
-        </div>
+            {openMenu === 'data' && (
+              <div className="absolute left-0 mt-1.5 w-60 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-xl py-1.5 z-50 text-xs">
+                {onOpenInventory && (
+                  <button
+                    type="button"
+                    onClick={() => runItem(onOpenInventory)}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-800 text-slate-200 flex items-center gap-2"
+                  >
+                    <Building className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Yapı Envanteri &amp; Filtreler</span>
+                  </button>
+                )}
+                {onOpenFieldInspection && (
+                  <button
+                    type="button"
+                    onClick={() => runItem(onOpenFieldInspection)}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-800 text-slate-200 flex items-center gap-2"
+                  >
+                    <ClipboardCheck className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Saha ATC-20 Hasar Tespiti</span>
+                  </button>
+                )}
+                {onOpenExport && (
+                  <button
+                    type="button"
+                    onClick={() => runItem(onOpenExport)}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-800 text-slate-200 flex items-center gap-2"
+                  >
+                    <Download className="w-3.5 h-3.5 text-purple-400" />
+                    <span>CBS &amp; SitRep İndir (GPKG/PDF)</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </nav>
       </div>
 
       <div className="header-meta">
+        {provenance?.status === 'real_data_active' && (
+          <div
+            className="meta-box hidden 2xl:flex items-center gap-1.5 text-[11px] font-mono text-emerald-300 border-emerald-500/40 bg-emerald-950/40"
+            title="Copernicus 30m DEM, ESA Sentinel-1A, AFAD/KOERI İstasyonları, GEM Fayları, OSM Yapı ve Yol Ağı Aktif"
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-400" />
+            <span>
+              GERÇEK VERİ: {provenance.summary.osm_buildings_total.toLocaleString('tr-TR')} OSM •{' '}
+              {provenance.summary.strong_motion_stations_total} İst.
+            </span>
+          </div>
+        )}
+
         {/* Live Coordinate readout */}
-        <div className="meta-box coords-box" title="Center Coordinates">
+        <div className="meta-box coords-box hidden xl:flex" title="Harita Merkez Koordinatları">
           <Navigation size={14} className="meta-icon text-cyan-400" />
           <span className="coords-text font-mono">
             {currentCoordinates.lat.toFixed(4)}°N, {currentCoordinates.lng.toFixed(4)}°E
@@ -336,9 +506,9 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* UTC Clock */}
-        <div className="meta-box clock-box" title="Global Coordinated Time">
+        <div className="meta-box clock-box hidden 2xl:flex" title="Global Coordinated Time">
           <Clock size={14} className="meta-icon text-blue-400" />
-          <span className="clock-text font-mono">{utcTime || 'Syncing...'}</span>
+          <span className="clock-text font-mono">{utcTime || 'Senkronize...'}</span>
         </div>
 
         {/* System & API Status Badge */}
@@ -347,12 +517,12 @@ export const Header: React.FC<HeaderProps> = ({
           {isLiveApi ? (
             <>
               <Database size={13} className="inline mr-1" />
-              <span>LIVE API (OGC 8001)</span>
+              <span>LIVE API</span>
             </>
           ) : (
             <>
               <ShieldCheck size={13} className="inline mr-1" />
-              <span>CALIBRATED TWIN</span>
+              <span>OFFLINE TWIN</span>
             </>
           )}
         </div>

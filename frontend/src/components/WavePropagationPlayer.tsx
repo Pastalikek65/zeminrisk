@@ -15,6 +15,7 @@ import {
 interface WavePropagationPlayerProps {
   pgaG: number;
   epicenter: [number, number];
+  activeRegion?: 'antakya' | 'istanbul';
   onWaveStateUpdate?: (state: WavePropagationState) => void;
   onClose?: () => void;
 }
@@ -22,6 +23,7 @@ interface WavePropagationPlayerProps {
 export const WavePropagationPlayer: React.FC<WavePropagationPlayerProps> = ({
   pgaG,
   epicenter,
+  activeRegion = 'antakya',
   onWaveStateUpdate,
   onClose,
 }) => {
@@ -35,7 +37,7 @@ export const WavePropagationPlayer: React.FC<WavePropagationPlayerProps> = ({
 
   // Poll or compute wave state at current time
   useEffect(() => {
-    fetchWavePropagationState(currentTimeSec, pgaG, epicenter)
+    fetchWavePropagationState(currentTimeSec, pgaG, epicenter, activeRegion)
       .then((state) => {
         setWaveState(state);
         if (onWaveStateUpdate) {
@@ -43,7 +45,7 @@ export const WavePropagationPlayer: React.FC<WavePropagationPlayerProps> = ({
         }
       })
       .catch((err) => console.error('Wavefront state fetch error:', err));
-  }, [currentTimeSec, pgaG, epicenter, onWaveStateUpdate]);
+  }, [currentTimeSec, pgaG, epicenter, activeRegion, onWaveStateUpdate]);
 
   // Animation Loop
   useEffect(() => {

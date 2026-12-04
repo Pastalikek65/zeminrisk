@@ -8,10 +8,31 @@ on:
 
 jobs:
   rust-check-and-test:
-    name: Rust (Core & RT)
+    name: Rust (Core, RT & Tauri Desktop)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install Linux GTK / WebKit2GTK dependencies for Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: Setup Node.js and build frontend dist for Tauri
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend assets
+        working-directory: frontend
+        run: npm ci && npm run build
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -25,16 +46,19 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Cargo Clippy
-        run: cargo clippy --all-targets --all-features -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Run Cargo Tests
-        run: cargo test --workspace --verbose
+      - name: Run Cargo Tests (Release)
+        run: cargo test --workspace --release --verbose
 
   python-check-and-test:
-    name: Python (API & Pipelines)
+    name: Python (API, Pipelines & Rust Extension)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
 
       - name: Install uv
         uses: astral-sh/setup-uv@v3
@@ -44,10 +68,11 @@ jobs:
       - name: Set up Python
         run: uv python install 3.12
 
-      - name: Install dependencies
+      - name: Install dependencies and build zemin-core extension
         run: |
           uv sync --all-groups
           uv pip install -e ./packages/zemin-py
+          uv run maturin develop --release --manifest-path crates/zemin-core/Cargo.toml
 
       - name: Lint with Ruff
         run: uv run ruff check .
@@ -72,6 +97,9 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm ci
+      - name: Run Frontend Unit Tests
+        working-directory: frontend
+        run: npm test
       - name: Build Dashboard
         working-directory: frontend
         run: npm run build

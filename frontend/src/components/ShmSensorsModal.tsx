@@ -29,12 +29,14 @@ interface ShmSensorsModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentPga: number;
+  activeRegion?: 'antakya' | 'istanbul';
 }
 
 export const ShmSensorsModal: React.FC<ShmSensorsModalProps> = ({
   isOpen,
   onClose,
   currentPga,
+  activeRegion = 'antakya',
 }) => {
   const [stations, setStations] = useState<ShmStationData[]>([]);
   const [summary, setSummary] = useState<ShmNetworkSummaryData | null>(null);
@@ -49,7 +51,10 @@ export const ShmSensorsModal: React.FC<ShmSensorsModalProps> = ({
     if (!isOpen) return;
     setLoading(true);
     setError(null);
-    Promise.all([getShmStations(currentPga), getShmNetworkSummary(currentPga)])
+    Promise.all([
+      getShmStations(currentPga, activeRegion),
+      getShmNetworkSummary(currentPga, activeRegion),
+    ])
       .then(([stList, summ]) => {
         if (!stList || stList.length === 0) throw new Error('SHM istasyon verisi alınamadı.');
         setStations(stList);
@@ -60,12 +65,12 @@ export const ShmSensorsModal: React.FC<ShmSensorsModalProps> = ({
       })
       .catch((err) => setError(err.message || 'SHM verileri alınamadı'))
       .finally(() => setLoading(false));
-  }, [isOpen, currentPga]);
+  }, [isOpen, currentPga, activeRegion]);
 
   useEffect(() => {
     if (!isOpen || !selectedStationId) return;
     setTelemetryLoading(true);
-    getShmTelemetry(selectedStationId, currentPga)
+    getShmTelemetry(selectedStationId, currentPga, activeRegion)
       .then((res) => {
         if (!res) throw new Error('İstasyon telemetri verisi bulunamadı.');
         setTelemetry(res);

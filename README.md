@@ -31,9 +31,10 @@ Conventional post-earthquake impact systems (e.g., USGS PAGER) typically take 20
 **ZeminRisk** is an open-source, research-grade computational GIS platform that fuses:
 1. **Real-Time Seismic Ingestion (`zemin-rt`):** Instant trigger on seismic event broadcast, computing peak ground acceleration (PGA), peak ground velocity (PGV), and Instrumental Modified Mercalli Intensity (MMI) in **< 3 milliseconds** across 10,000 spatial nodes.
 2. **Scientific Ground Motion Engine (`zemin-core`):** Native Rust implementation of regional GMPEs (Akkar, Sandıkkaya & Bommer 2014 [ASB14]) with nonlinear $V_{s30}$ site amplification and faulting style mechanics.
-3. **Cloud-Native Geospatial Stack:** PostGIS 16 (pgRouting + H3 spatial indexing), Martin MVT tile server, and MinIO S3 object store for COG (Cloud-Optimized GeoTIFFs) and GeoParquet.
-4. **OGC-Compliant API & CLI:** Standardized OGC API Features/Processes endpoints built on FastAPI.
-5. **Interactive 3D Digital Twin & Satellite GIS (v2.5 PRO):** Maxar/Airbus orbital imagery, AWS Terrarium DEM 3D physical elevation, street-aligned building digital twin (EMS-98 D1-D4), TBDY-2018 building dossiers, municipal disaster loss reports, and critical lifeline routing.
+3. **Multi-City GeoParquet Twins (`127,494` Antakya + `1,336,590` İstanbul Buildings):** Full-stock vector/MVT simulation pipeline in Rust (`zemin-core::tiles` + `PyO3` + `Rayon`), dynamic Overture ETL region ingestion, and offline **Tauri v2** desktop application (`zemin-desktop` with custom `zemin-tile://` and `zemin-dem://` protocols).
+4. **Empirical Validation & Sentinel-1A InSAR 5-Fold Spatial CV:** Validated against **23,167** ground-truth 6 Şubat 2023 Antakya damaged structures (`GET /api/v1/validation/antakya-2023`), comparing pure physical fragilities against Sentinel-1A Damage Proxy Map calibrated posteriors.
+5. **Coupled Multi-Hazard Cascades:** Hydrologically connected 30m DEM tsunami flood-fill, Hamada post-earthquake urban fire spread, and **Jibson (2007) Newmark rigid-block landslide displacement** (`POST /api/v1/city/multi-hazard`).
+6. **OGC-Compliant & Hardened FastAPI Backend:** Synchronous threadpool execution for CPU-bound paths, managed FastAPI `lifespan`, optional `ZEMIN_API_KEY` (`X-API-Key` / `Authorization: Bearer`) guard on write/ingestion routes, and `GET /api/v1/system/metrics` runtime telemetry.
 
 ---
 
@@ -205,13 +206,24 @@ Evaluated on an AMD Ryzen / Windows x86_64 host running single-thread and Rayon 
 git clone https://github.com/Pastalikek65/zeminrisk.git
 cd zeminrisk
 
-# Build native Rust workspace
-cargo build --release
-cargo test
+# Build native Rust workspace & Python PyO3 extension
+cargo test --workspace --release
+maturin develop --release
 ```
 
-### 2. Run Real-Time Scenario Simulation
-Execute the 2023 Pazarcık ($M_w 7.8$) historical disaster replay:
+### 2. Run API, Desktop & Test Suite
+```bash
+# Start FastAPI server (default port 8001)
+uvicorn zemin.api:app --host 0.0.0.0 --port 8001
+
+# Optional API key protection for write/ingest endpoints
+export ZEMIN_API_KEY="your-secret-token"
+
+# Run Python lint, type-checking, and test suite
+ruff check .
+mypy packages/zemin-py/zemin
+pytest -q
+```
 ```bash
 cargo run -p zemin-rt
 ```
@@ -411,6 +423,30 @@ Allocates displaced urban population from collapsed and damaged neighborhoods to
 
 ---
 
+## 16. Default Python Engine Inputs, OpenQuake ASB14 Parity & Map Provenance
+
+### Default Python Engine Inputs (`api.py` & `tile_service.py`)
+- **`POST /api/v1/shakemap/simulate`** (`zemin_core::rust` ASB14 finite-fault + Copernicus 30m DEM Wald-Allen $V_{s30}$):
+  - `fault_mechanism = "strike-slip"`, `default_vs30 = 360.0 m/s` (DEM fallback), `grid_resolution = 50` ($50 \times 50$ grid over epicenter $\pm 2.0^\circ$), `assimilate_stations = True` (30 km Residual Kriging, disabled automatically for `scenario_key = "custom"`).
+  - Returns explicit resolved `engine_inputs` and `fault_source` inside `ShakeMapResponse.metadata`.
+- **`POST /api/v1/city/assess`** (`zemin_core.assess_city_scenario` on 100% GeoParquet building inventory):
+  - `fast_mode = True` (`ASB14` OpenQuake parity; `False` runs the 7-GMPE Logic Tree), `depth_km = 10.0`, `ztor_km = 1.0`, `width_km = 18.0`, `dip_deg = 82.0` (`55.0` normal/reverse), `rake_deg = 0.0` (`-90.0` / `+90.0`), `occupancy = "NIGHT"`, `use_csm = False`, `enable_directivity = False`, `topo_st = 1.0`, `kriging_pga_multiplier = 1.0`, `lpi_default = 0.0`, `enable_basin_amp = False`, `assimilate_stations = False`, `try_per_usd = 34.5`.
+  - Returns explicit `engine_inputs` and `fault_source` alongside damage and loss outputs.
+
+### Custom Scenario Fault Selection
+- Named presets (`pazarcik`, `elbistan`, `defne`, `marmara`) resolve their documented USGS/NAF rupture traces.
+- Explicit user-drawn `fault_trace` ($\ge 2$ vertices) takes highest priority (`user_drawn_trace`).
+- Custom scenarios (`scenario_key = "custom"` or custom epicenter) **never** fall back to hardcoded Marmara/Pazarcik preset traces or assimilate 2023 historical stations: for $M_w \ge 6.0$ they clip the nearest GEM/MTA fault within 20 km (`gem_mta_nearest_clipped`) or build an epicenter-centered Wells & Coppersmith (1994) segment (`wells_coppersmith_epicenter`), and for $M_w < 6.0$ use a localized epicenter segment (`point_source_epicenter`).
+
+### OpenQuake ASB14 Parity & Pazarcık Station Comparison
+- Unified Rust (`gmpe.rs -> gmpe_models::eval_asb14`), Python (`evaluate_asb14_python_fallback`), and frontend offline fallback (`computePGA`) onto the exact OpenQuake `AkkarEtAlRjb2014` formulation (`< 1e-4` max relative error across all 1,000 points of `tests/fixtures/oq_gmpe_golden.json`).
+- **`GET /api/v1/validation/pazarcik-stations`** benchmarks the $M_w 7.8$ ASB14 model (and leave-one-out Residual Kriging) against all **257** sourced AFAD (`TK`), KOERI (`KO`), and `TU` station records from USGS ComCat (`us6000jllz`).
+
+### Map Data-Origin Labeling
+- Every layer toggle, map legend section, and map click popup in the Web UI is explicitly tagged as **Ölçüm** (`measured`), **Model Tahmini** (`model`), or **Sentetik Veri** (`synthetic`), dynamically switching live-backed layers to `Sentetik Veri` when the backend API is offline.
+
+---
+
 ## 🗺 Roadmap
 
 - [x] **M1 (v0.1.0):** Native Rust GMPE engine (`zemin-core`), geodetic rasterizer, and parallel real-time simulator (`zemin-rt`).
@@ -423,6 +459,7 @@ Allocates displaced urban population from collapsed and damaged neighborhoods to
 - [x] **M8 (v1.2.0):** OGC GeoParquet 1.1.0 cloud lakehouse, multi-hazard structural-geotechnical interaction, and live USGS streamer daemon (`zemin-rt`).
 - [x] **M9 (v1.3.0):** Dedicated period-dependent ASB14 coefficients, Beta-likelihood Bayesian InSAR fusion, and Monte Carlo evacuation routing.
 - [x] **M10 (v2.0.0 Enterprise):** Structural Health Monitoring (SHM) IoT telemetry, 3D Geotechnical Stratigraphy & Resonance, Shelter Allocation OR, Structural Retrofit ROI, and INSARAG USAR Incident Command.
+- [x] **Dalga 1–5 (v3.2 Full-City & Desktop):** 127k Antakya + 1.33M İstanbul GeoParquet/MVT Rust twins, Tauri v2 offline desktop app (`zemin-desktop`), 23,167-building Antakya 2023 empirical validation (`physics_only` + Sentinel-1A InSAR 5-fold CV), connected 30m DEM tsunami flood-fill + Jibson (2007) Newmark landslide displacement, categorized Web GIS command UI, and full multi-city İstanbul coverage.
 
 ---
 

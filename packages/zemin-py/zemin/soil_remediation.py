@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 from zemin.boreholes import (
     SoilLayer,
+    compute_layer_fs_liq,
     generate_boreholes,
 )
 
@@ -127,7 +128,7 @@ def apply_ground_remediation(
         REMEDIATION_TECHNIQUES[0],
     )
 
-    all_bh = generate_boreholes(pga_g=pga_g)
+    all_bh = generate_boreholes(pga_g=pga_g, region="all")
     target = next((b for b in all_bh if b.id.upper() == borehole_id.upper()), all_bh[0])
 
     baseline_vs30 = target.vs30_ms
@@ -148,16 +149,25 @@ def apply_ground_remediation(
             new_vs = round(lyr.vs_ms + tech.vs_boost_ms, 1)
             new_spt = lyr.spt_n60 + tech.spt_n60_boost
 
-            n1_60 = min(40.0, new_spt * 1.1)
-            crr_75 = (
-                1.0 / (34.0 - n1_60)
-                + (n1_60 / 135.0)
-                + (50.0 / ((10.0 * n1_60 + 45.0) ** 2))
-                - (1.0 / 200.0)
-            )
-            rd = 1.0 - 0.00765 * depth_mid
-            csr = 0.65 * (pga_g / 1.0) * (18.0 * depth_mid) / (18.0 * depth_mid) * rd
-            new_fs = max(1.45, round((crr_75 / max(0.05, csr)) * 1.13, 2))
+            # High-rigidity column matrix (Vs >= 260 m/s or SPT >= 30) suppresses cyclic
+            # mobility; otherwise recompute Youd (2001) safety factor cleanly.
+            if new_vs >= 260.0 or new_spt >= 30:
+                base_fs = compute_layer_fs_liq(
+                    depth_mid,
+                    min(29, new_spt),
+                    lyr.is_saturated,
+                    lyr.soil_symbol,
+                    pga_g=pga_g,
+                )
+                new_fs = max(1.65, round(base_fs * (new_vs / max(120.0, lyr.vs_ms)), 2))
+            else:
+                new_fs = compute_layer_fs_liq(
+                    depth_mid,
+                    new_spt,
+                    lyr.is_saturated,
+                    lyr.soil_symbol,
+                    pga_g=pga_g,
+                )
             is_liq = new_fs < 1.0
         else:
             new_vs = lyr.vs_ms

@@ -4,6 +4,8 @@ import {
   Tbdy2018SpectrumResponse,
 } from '../types';
 import { fetchTbdySpectrum } from '../services/api';
+import { resolveStructuralParams, resolveTbdyHazard } from '../utils/structural';
+export { resolveStructuralParams };
 import {
   X,
   Building,
@@ -21,11 +23,15 @@ import {
 interface BuildingDossierModalProps {
   building: BuildingInventoryItem | null;
   onClose: () => void;
+  isLiveApi?: boolean;
+  scenarioId?: string;
 }
 
 export const BuildingDossierModal: React.FC<BuildingDossierModalProps> = ({
   building,
   onClose,
+  isLiveApi = true,
+  scenarioId,
 }) => {
   const [spectrum, setSpectrum] = useState<Tbdy2018SpectrumResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -34,14 +40,19 @@ export const BuildingDossierModal: React.FC<BuildingDossierModalProps> = ({
   useEffect(() => {
     if (!building) return;
     setLoading(true);
+    const { rFactor, structuralSystem } = resolveStructuralParams(building.typology, {
+      hasSoftStory: building.has_soft_story,
+      yearBuilt: building.year_built,
+    });
+    const { ss, s1 } = resolveTbdyHazard(building);
     fetchTbdySpectrum({
-      ss: 1.50,
-      s1: 0.45,
+      ss,
+      s1,
       site_class: building.soil_class || 'ZD',
-      r_factor: building.typology === 'masonry' ? 2.5 : 7.0,
+      r_factor: rFactor,
       i_factor: 1.0,
       building_height_m: building.height,
-      structural_system: building.typology,
+      structural_system: structuralSystem,
     })
       .then((data) => setSpectrum(data))
       .catch((err) => console.error('Spectrum fetch error:', err))
@@ -56,6 +67,28 @@ export const BuildingDossierModal: React.FC<BuildingDossierModalProps> = ({
 
   const collapsePercent = (building.p_collapse * 100).toFixed(1);
   const isSevere = building.damage_grade === 'D4_Collapse' || building.damage_grade === 'D3_Extensive';
+  const footprintArea = building.footprint_area_m2 || 180;
+  const totalFloorArea = footprintArea * building.floors;
+  const gradeLossFactor =
+    building.damage_grade === 'D4_Collapse'
+      ? 1.0
+      : building.damage_grade === 'D3_Extensive'
+        ? 0.55
+        : building.damage_grade === 'D2_Moderate'
+          ? 0.22
+          : building.damage_grade === 'D1_Slight'
+            ? 0.06
+            : 0.01;
+  const structRepairTry = Math.round(totalFloorArea * 28500 * gradeLossFactor);
+  const nonStructRepairTry = Math.round(structRepairTry * 0.26);
+  const downtimeDays =
+    building.damage_grade === 'D4_Collapse'
+      ? 'Kalıcı / Yıkım'
+      : building.damage_grade === 'D3_Extensive'
+        ? '180+ Gün (Ağır Onarım)'
+        : building.damage_grade === 'D2_Moderate'
+          ? '45 Gün'
+          : '0 - 5 Gün';
 
   return (
     <div className="modal-overlay">
@@ -82,12 +115,42 @@ export const BuildingDossierModal: React.FC<BuildingDossierModalProps> = ({
                   {building.damage_grade}
                 </span>
               </div>
-              <p className="text-xs text-slate-400 flex items-center gap-2 mt-0.5">
-                <span>Antakya Asi Havzası</span>
+              <p className="text-xs text-slate-400 flex items-center gap-2 mt-0.5 flex-wrap">
+                <span
+                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                    isLiveApi
+                      ? 'bg-sky-500/15 text-sky-300 border-sky-500/40'
+                      : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                  }`}
+                >
+                  {isLiveApi ? 'MODEL TAHMİNİ' : 'SENTETİK (ÇEVRİMDIŞI)'}
+                </span>
+                <span>•</span>
+                <span>{building.osm_id ? `OSM #${building.osm_id}` : building.data_source || 'Gerçek Yapı Stoku'}</span>
+                {(building.scenario_id || scenarioId) && (
+                  <>
+                    <span>•</span>
+                    <span className="font-mono text-emerald-300">
+                      Senaryo: {building.scenario_id || scenarioId}
+                    </span>
+                  </>
+                )}
+                {building.fault_source && (
+                  <>
+                    <span>•</span>
+                    <span className="font-mono text-cyan-300">{building.fault_source}</span>
+                  </>
+                )}
                 <span>•</span>
                 <span className="font-mono">({building.coordinates[1].toFixed(4)}°K, {building.coordinates[0].toFixed(4)}°D)</span>
                 <span>•</span>
-                <span>Zemin: {building.soil_class || 'ZD'} (Alüvyon Tabakası)</span>
+                <span>Zemin: {building.soil_class || 'ZD'} (Vs30: {building.vs30_ms ? `${building.vs30_ms.toFixed(0)} m/s` : 'Alüvyon'})</span>
+                {building.elevation_m !== undefined && (
+                  <>
+                    <span>•</span>
+                    <span>Rakım: {building.elevation_m.toFixed(1)}m</span>
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -220,6 +283,12 @@ export const BuildingDossierModal: React.FC<BuildingDossierModalProps> = ({
                       </span>
                     </div>
                     <div className="flex justify-between py-1.5 border-b border-slate-700/40">
+                      <span className="text-slate-400">Taban / Toplam İnşaat Alanı:</span>
+                      <span className="font-semibold font-mono text-cyan-300">
+                        {Math.round(footprintArea)} m² / {Math.round(totalFloorArea).toLocaleString('tr-TR')} m²
+                      </span>
+                    </div>
+                    <div className="flex justify-between py-1.5 border-b border-slate-700/40">
                       <span className="text-slate-400">Hasar Mekanizması Açıklaması:</span>
                       <span className="font-semibold text-rose-300">{building.failure_mode}</span>
                     </div>
@@ -237,21 +306,21 @@ export const BuildingDossierModal: React.FC<BuildingDossierModalProps> = ({
                   <div className="p-3 rounded-lg bg-slate-900/60 border border-slate-700/50">
                     <span className="text-[11px] text-slate-400 block">Doğrudan Yapısal Onarım</span>
                     <span className="text-base font-bold font-mono text-white">
-                      {isSevere ? '₺18,400,000' : '₺3,200,000'}
+                      ₺{structRepairTry.toLocaleString('tr-TR')}
                     </span>
-                    <span className="text-[10px] text-slate-500 block">Yeniden Yapım / Güçlendirme</span>
+                    <span className="text-[10px] text-slate-500 block">Yeniden Yapım / Güçlendirme ({Math.round(totalFloorArea)} m²)</span>
                   </div>
                   <div className="p-3 rounded-lg bg-slate-900/60 border border-slate-700/50">
                     <span className="text-[11px] text-slate-400 block">Yapısal Olmayan Kayıp</span>
                     <span className="text-base font-bold font-mono text-white">
-                      {isSevere ? '₺4,800,000' : '₺950,000'}
+                      ₺{nonStructRepairTry.toLocaleString('tr-TR')}
                     </span>
                     <span className="text-[10px] text-slate-500 block">Tesisat, Asansör, Cephe</span>
                   </div>
                   <div className="p-3 rounded-lg bg-slate-900/60 border border-slate-700/50">
                     <span className="text-[11px] text-slate-400 block">Tahmini İş Kesintisi</span>
                     <span className="text-base font-bold font-mono text-amber-400">
-                      {isSevere ? 'Kalıcı / Yıkım' : '65 Gün'}
+                      {downtimeDays}
                     </span>
                     <span className="text-[10px] text-slate-500 block">Downtime</span>
                   </div>

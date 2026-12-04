@@ -5,34 +5,55 @@ import {
   Droplets,
   Flame,
   Info,
+  MapPin,
+  Mountain,
   RefreshCw,
   ShieldAlert,
   Waves,
   Wind,
   X,
 } from 'lucide-react';
-import { SecondaryHazardsResponse } from '../types';
-import { getSecondaryHazards } from '../services/api';
+import { CityMultiHazardResponse, SecondaryHazardsResponse } from '../types';
+import { fetchCityMultiHazard, getSecondaryHazards } from '../services/api';
 
 interface SecondaryHazardsModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentPga: number;
+  activeRegion?: 'antakya' | 'istanbul';
+  scenarioId?: string;
+  onShowOnMap?: (geojson: GeoJSON.FeatureCollection, title: string, kind: string) => void;
 }
 
 export const SecondaryHazardsModal: React.FC<SecondaryHazardsModalProps> = ({
   isOpen,
   onClose,
   currentPga,
+  activeRegion = 'antakya',
+  scenarioId = 'default',
+  onShowOnMap,
 }) => {
   const [data, setData] = useState<SecondaryHazardsResponse | null>(null);
+  const [cityHazard, setCityHazard] = useState<CityMultiHazardResponse | null>(null);
   const [windSpeed, setWindSpeed] = useState<number>(22.0);
+  const [tsunamiRunup, setTsunamiRunup] = useState<number>(4.5);
   const [loading, setLoading] = useState<boolean>(false);
 
   const loadData = () => {
     setLoading(true);
-    getSecondaryHazards(currentPga, windSpeed)
-      .then((res) => setData(res))
+    Promise.all([
+      getSecondaryHazards(currentPga, windSpeed, activeRegion),
+      fetchCityMultiHazard({
+        region: activeRegion,
+        scenario_id: scenarioId,
+        tsunami_runup_m: tsunamiRunup,
+        wind_speed_kmh: windSpeed,
+      }),
+    ])
+      .then(([res, cityRes]) => {
+        setData(res);
+        setCityHazard(cityRes);
+      })
       .finally(() => setLoading(false));
   };
 
@@ -40,7 +61,7 @@ export const SecondaryHazardsModal: React.FC<SecondaryHazardsModalProps> = ({
     if (isOpen) {
       loadData();
     }
-  }, [isOpen, currentPga, windSpeed]);
+  }, [isOpen, currentPga, windSpeed, tsunamiRunup, activeRegion, scenarioId]);
 
   if (!isOpen) return null;
 
@@ -73,12 +94,12 @@ export const SecondaryHazardsModal: React.FC<SecondaryHazardsModalProps> = ({
           </button>
         </div>
 
-        {/* Dynamic Wind Speed Simulator Control Bar */}
-        <div className="px-6 py-3 bg-slate-950/50 border-b border-slate-800 flex items-center justify-between text-xs">
+        {/* Dynamic Wind Speed & Coastal Tsunami Simulator Control Bar */}
+        <div className="px-6 py-3 bg-slate-950/50 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-3">
             <span className="text-slate-400 flex items-center gap-1.5 font-semibold">
               <Wind className="w-4 h-4 text-sky-400" />
-              Simüle Edilen Rüzgar Hızı:
+              Rüzgar:
             </span>
             <input
               type="range"
@@ -87,9 +108,25 @@ export const SecondaryHazardsModal: React.FC<SecondaryHazardsModalProps> = ({
               step={2}
               value={windSpeed}
               onChange={(e) => setWindSpeed(Number(e.target.value))}
-              className="w-36 accent-sky-400 cursor-pointer"
+              className="w-28 accent-sky-400 cursor-pointer"
             />
-            <span className="font-mono font-bold text-sky-400">{windSpeed} km/h (Batı Rüzgarı)</span>
+            <span className="font-mono font-bold text-sky-400">{windSpeed} km/h</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-slate-400 flex items-center gap-1.5 font-semibold">
+              <Waves className="w-4 h-4 text-cyan-400" />
+              Tsunami / Taşkın Kotu:
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={12}
+              step={0.5}
+              value={tsunamiRunup}
+              onChange={(e) => setTsunamiRunup(Number(e.target.value))}
+              className="w-28 accent-cyan-400 cursor-pointer"
+            />
+            <span className="font-mono font-bold text-cyan-300">{tsunamiRunup.toFixed(1)} m</span>
           </div>
           <span className="text-slate-400 text-[11px] font-mono">
             PGA: <strong className="text-amber-400">{currentPga.toFixed(2)}g</strong>
@@ -237,6 +274,148 @@ export const SecondaryHazardsModal: React.FC<SecondaryHazardsModalProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* City-Scale Tsunami DEM Flood-Fill, Hamada Fire & Jibson Newmark Landslide */}
+              {cityHazard && (
+                <div className="p-4 bg-slate-950/60 rounded-xl border border-cyan-800/60 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-cyan-300 uppercase tracking-wider">
+                      İl Geneli 30m DEM Tsunami, Hamada Yangın & Newmark Heyelan Taraması ({cityHazard.region.toUpperCase()})
+                    </div>
+                    <span className="text-[10px] font-mono text-slate-400">
+                      Kaynak: {cityHazard.risk_source}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                      <span className="text-[10px] text-slate-400 block">Su Altında Bina</span>
+                      <span className="font-mono font-bold text-cyan-400 text-sm">
+                        {cityHazard.tsunami.inundated_buildings.toLocaleString('tr-TR')}
+                      </span>
+                      {cityHazard.tsunami.max_inland_reach_km !== undefined && (
+                        <span className="text-[10px] text-slate-500 block">
+                          İç Erişim: {cityHazard.tsunami.max_inland_reach_km} km
+                        </span>
+                      )}
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                      <span className="text-[10px] text-slate-400 block">Etkilenen Nüfus</span>
+                      <span className="font-mono font-bold text-white text-sm">
+                        {cityHazard.tsunami.inundated_population.toLocaleString('tr-TR')}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                      <span className="text-[10px] text-slate-400 block">Hamada Hızı</span>
+                      <span className="font-mono font-bold text-amber-400 text-sm">
+                        {cityHazard.fire_following_earthquake.hamada_spread_rate_m_min} m/dk
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                      <span className="text-[10px] text-slate-400 block">Yangın Riski Yapı</span>
+                      <span className="font-mono font-bold text-rose-400 text-sm">
+                        {cityHazard.fire_following_earthquake.buildings_at_fire_risk.toLocaleString('tr-TR')}
+                      </span>
+                    </div>
+                    {cityHazard.landslide && (
+                      <>
+                        <div className="p-2.5 rounded-lg bg-slate-900 border border-amber-800/50">
+                          <span className="text-[10px] text-slate-400 flex items-center gap-1">
+                            <Mountain className="w-3 h-3 text-amber-400" />
+                            Yüksek Heyelan
+                          </span>
+                          <span className="font-mono font-bold text-amber-300 text-sm">
+                            {cityHazard.landslide.high_risk_buildings.toLocaleString('tr-TR')}
+                          </span>
+                          <span className="text-[10px] text-slate-500 block">
+                            Orta: {cityHazard.landslide.moderate_risk_buildings.toLocaleString('tr-TR')}
+                          </span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-slate-900 border border-amber-800/50">
+                          <span className="text-[10px] text-slate-400 block">Maks. Newmark Dn</span>
+                          <span className="font-mono font-bold text-orange-400 text-sm">
+                            {cityHazard.landslide.max_newmark_dn_cm} cm
+                          </span>
+                          <span className="text-[10px] text-slate-500 block">
+                            Eğim: {cityHazard.landslide.mean_slope_deg_high_risk}°
+                          </span>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {onShowOnMap && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {cityHazard.tsunami.geojson && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onShowOnMap(
+                              cityHazard.tsunami.geojson!,
+                              `${cityHazard.region.toUpperCase()} 30m DEM Tsunami Taşkın Zonu`,
+                              'tsunami'
+                            );
+                            onClose();
+                          }}
+                          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-600/80 hover:bg-cyan-500 text-white text-[11px] font-semibold"
+                        >
+                          <MapPin className="w-3.5 h-3.5" />
+                          Tsunamiyi Haritada Göster
+                        </button>
+                      )}
+                      {cityHazard.fire_following_earthquake.geojson && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onShowOnMap(
+                              cityHazard.fire_following_earthquake.geojson!,
+                              `${cityHazard.region.toUpperCase()} Hamada FFE Yangın Odakları`,
+                              'ffe'
+                            );
+                            onClose();
+                          }}
+                          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-600/80 hover:bg-rose-500 text-white text-[11px] font-semibold"
+                        >
+                          <MapPin className="w-3.5 h-3.5" />
+                          Yangını Haritada Göster
+                        </button>
+                      )}
+                      {cityHazard.landslide?.geojson && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onShowOnMap(
+                              cityHazard.landslide!.geojson!,
+                              `${cityHazard.region.toUpperCase()} Newmark Heyelan Riski`,
+                              'landslide'
+                            );
+                            onClose();
+                          }}
+                          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-600/80 hover:bg-amber-500 text-white text-[11px] font-semibold"
+                        >
+                          <MapPin className="w-3.5 h-3.5" />
+                          Heyelanı Haritada Göster
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {cityHazard.landslide && cityHazard.landslide.top_hotspots.length > 0 && (
+                    <div className="pt-1 text-[11px]">
+                      <div className="text-amber-300 font-semibold mb-1">
+                        Jibson (2007) En Kritik Heyelan H3 Hücreleri ({cityHazard.landslide.model}):
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 font-mono">
+                        {cityHazard.landslide.top_hotspots.slice(0, 4).map((h) => (
+                          <div key={h.h3_index} className="px-2 py-1 rounded bg-slate-900 border border-slate-800 flex justify-between">
+                            <span>{h.h3_index} ({h.high_risk_buildings} riskli)</span>
+                            <span className="text-amber-300">Dn {h.max_dn_cm}cm • {h.mean_slope_deg}°</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </>
           )}
         </div>

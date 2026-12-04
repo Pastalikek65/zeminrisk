@@ -10,6 +10,15 @@ export interface EarthquakeScenario {
   faultMechanism: 'strike-slip' | 'normal' | 'reverse';
   description: string;
   dateStr?: string;
+  region?: 'antakya' | 'istanbul';
+  fastMode?: boolean;
+  occupancy?: 'NIGHT' | 'DAY' | 'COMMUTE';
+  useCsm?: boolean;
+  enableDirectivity?: boolean;
+  topoSt?: number;
+  krigingPgaMultiplier?: number;
+  lpiDefault?: number;
+  faultTrace?: Array<[number, number]>;
 }
 
 export interface HazardMetrics {
@@ -21,6 +30,12 @@ export interface HazardMetrics {
   estimatedFatalities: number;
   severeCoherenceLossPercent: number;
   meanDpm: number;
+  collapseP16?: number;
+  collapseP84?: number;
+  fatalitiesP16?: number;
+  fatalitiesP84?: number;
+  lossUsdP16?: number;
+  lossUsdP84?: number;
 }
 
 export interface LayerVisibility {
@@ -36,6 +51,10 @@ export interface LayerVisibility {
   utilities: boolean;
   usarOperations?: boolean;
   shmSensors?: boolean;
+  opsRoadBlockage?: boolean;
+  opsIsolatedZones?: boolean;
+  opsSarSectors?: boolean;
+  opsShelters?: boolean;
 }
 
 export interface CustomSimulationParams {
@@ -45,6 +64,15 @@ export interface CustomSimulationParams {
   epicenterLon: number;
   faultMechanism: 'strike-slip' | 'normal' | 'reverse';
   vs30: number;
+  region?: 'antakya' | 'istanbul';
+  fastMode?: boolean;
+  occupancy?: 'NIGHT' | 'DAY' | 'COMMUTE';
+  useCsm?: boolean;
+  enableDirectivity?: boolean;
+  topoSt?: number;
+  krigingPgaMultiplier?: number;
+  lpiDefault?: number;
+  faultTrace?: Array<[number, number]>;
 }
 
 export interface SpectrumPoint {
@@ -147,6 +175,20 @@ export interface BuildingInventoryItem {
   year_built?: number;
   has_soft_story?: boolean;
   has_short_column?: boolean;
+  osm_id?: number;
+  footprint_area_m2?: number;
+  vs30_ms?: number;
+  elevation_m?: number;
+  lpi?: number;
+  dpm_coherence_loss?: number;
+  tbdy_ss?: number;
+  tbdy_s1?: number;
+  data_source?: string;
+  scenario_id?: string;
+  data_origin?: string;
+  fault_source?: string;
+  gmpe_model?: string;
+  dataset_version?: string;
 }
 
 // -------------------------------------------------------------
@@ -637,5 +679,459 @@ export interface ShelterOptimizationPlanData {
   critical_warnings: string[];
 }
 
+// -------------------------------------------------------------
+// Real-Data MVP Interfaces (Evacuation, DEM Transect, Spectrum, Provenance)
+// -------------------------------------------------------------
 
+export interface RealEvacuationRouteResponse {
+  status: string;
+  region: string;
+  data_source: string;
+  debris_cleared: boolean;
+  distance_km: number;
+  node_count: number;
+  vertex_count: number;
+  blocked_streets_count: number;
+  pedestrian_minutes: number;
+  ambulance_minutes: number;
+  p95_ambulance_minutes: number;
+  connectivity_reliability_pct: number;
+  traversed_streets: string[];
+  route_geojson: GeoJSON.Feature;
+  blocked_segments_geojson: GeoJSON.FeatureCollection;
+}
+
+export interface TopographicTransectPoint {
+  distance_km: number;
+  lon: number;
+  lat: number;
+  elevation_m: number;
+  water_table_elev_m: number;
+  bedrock_elev_m: number;
+  alluvium_thickness_m: number;
+  vs30_ms: number;
+  soil_class: string;
+  lpi: number;
+}
+
+export interface TopographicTransectResponse {
+  status: string;
+  data_source: string;
+  total_distance_km: number;
+  min_elev_m: number;
+  max_elev_m: number;
+  points: TopographicTransectPoint[];
+}
+
+export interface ServerResponseSpectrumResponse {
+  status: string;
+  periods: number[];
+  sa_g: number[];
+  tbdy_design_sa_g: number[];
+  pga_g: number;
+  pgv_cms: number;
+  r_jb_km: number;
+  site_vs30_ms?: number;
+  engine: string;
+}
+
+export interface DataProvenanceResponse {
+  status: string;
+  generated_at_utc?: string;
+  summary: {
+    osm_buildings_total: number;
+    osm_road_edges_total: number;
+    strong_motion_stations_total: number;
+    active_fault_segments: number;
+    copernicus_dem_regions: number;
+    sentinel1_stac_scenes: number;
+  };
+  datasets: Record<string, any>;
+}
+
+export interface CityScaleAssessResponse {
+  status: string;
+  region: 'antakya' | 'istanbul';
+  scenario_id: string;
+  truncated: boolean;
+  total_buildings: number;
+  collapsed_buildings: number;
+  heavy_or_collapse_count: number;
+  collapsed_percent: number;
+  mean_pga_g: number;
+  max_pga_g: number;
+  expected_ds_counts: number[];
+  estimated_fatalities: number;
+  displaced_persons: number;
+  displaced_households: number;
+  economic_loss_usd: number;
+  economic_loss_try: number;
+  debris_volume_m3: number;
+  debris_weight_ton: number;
+  collapse_p16?: number;
+  collapse_p50?: number;
+  collapse_p84?: number;
+  fatalities_p16?: number;
+  fatalities_p50?: number;
+  fatalities_p84?: number;
+  loss_usd_p16?: number;
+  loss_usd_p50?: number;
+  loss_usd_p84?: number;
+  load_ms: number;
+  compute_ms: number;
+  total_ms: number;
+  h3_res8_cells: number;
+  tile_url_template: string;
+  arrow_url: string;
+  query_url: string;
+}
+
+export interface CityBuildingQueryParams {
+  scenario_id?: string;
+  bbox?: string;
+  damage_grade?: string;
+  min_floors?: number;
+  max_floors?: number;
+  search?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface CityBuildingsQueryResponse {
+  region: 'antakya' | 'istanbul';
+  scenario_id: string;
+  total_city_buildings: number;
+  total_matched: number;
+  offset: number;
+  limit: number;
+  query_ms: number;
+  items: BuildingInventoryItem[];
+}
+
+export interface CityScaleState {
+  region: 'antakya' | 'istanbul';
+  scenarioId: string;
+  tileUrlTemplate: string;
+  totalBuildings: number;
+  collapsedBuildings?: number;
+  estimatedFatalities?: number;
+  economicLossUsd?: number;
+  collapseP16?: number;
+  collapseP84?: number;
+  fatalitiesP16?: number;
+  fatalitiesP84?: number;
+  lossUsdP16?: number;
+  lossUsdP84?: number;
+}
+
+export interface AftershockSequenceResponse {
+  status: string;
+  region: 'antakya' | 'istanbul';
+  base_scenario_id: string;
+  aftershock_scenario_id: string;
+  scenario_id: string;
+  aftershock_mag: number;
+  building_count: number;
+  prior_collapse_count: number;
+  post_collapse_count: number;
+  incremental_collapse_count: number;
+  upgraded_heavy_plus_count: number;
+  incremental_fatalities: number;
+  incremental_debris_m3: number;
+  mean_sa_aftershock_g: number;
+  compute_ms: number;
+  tile_url_template: string;
+  query_url: string;
+}
+
+export interface RetrofitClusterItem {
+  h3_index: string;
+  typology: string;
+  building_count: number;
+  lon: number;
+  lat: number;
+  gross_area_m2: number;
+  mean_collapse_prob: number;
+  retrofit_cost_usd: number;
+  avoided_collapses: number;
+  expected_lives_saved: number;
+  avoided_loss_usd: number;
+  bcr: number;
+  lives_per_musd: number;
+}
+
+export interface RetrofitOptimizeResponse {
+  status: string;
+  region: string;
+  scenario_id: string;
+  risk_source: string;
+  strategy: string;
+  strategy_name_tr: string;
+  unit_cost_usd_m2: number;
+  budget_usd: number;
+  spent_usd: number;
+  remaining_budget_usd: number;
+  buildings_retrofitted: number;
+  selected_cluster_count: number;
+  total_candidate_clusters: number;
+  avoided_collapses: number;
+  expected_lives_saved: number;
+  avoided_economic_loss_usd: number;
+  portfolio_bcr: number;
+  selected_clusters: RetrofitClusterItem[];
+}
+
+export interface CityMultiHazardResponse {
+  status: string;
+  region: string;
+  scenario_id: string;
+  risk_source: string;
+  tsunami: {
+    runup_m: number;
+    inundated_buildings: number;
+    inundated_population: number;
+    inundated_h3_cell_count: number;
+    mean_inundation_depth_m: number;
+    max_inundation_depth_m: number;
+    max_inland_reach_km?: number;
+    disconnected_sink_buildings_excluded?: number;
+    coastal_model: string;
+    geojson?: GeoJSON.FeatureCollection;
+    top_cells: Array<{
+      h3_index: string;
+      inundated_buildings: number;
+      lon: number;
+      lat: number;
+      mean_depth_m: number;
+      max_depth_m: number;
+      affected_population: number;
+    }>;
+  };
+  fire_following_earthquake: {
+    wind_speed_kmh: number;
+    wind_dir_deg: number;
+    hamada_spread_rate_m_min: number;
+    expected_ignitions_top40: number;
+    buildings_at_fire_risk: number;
+    geojson?: GeoJSON.FeatureCollection;
+    top_hotspots: Array<{
+      h3_index: string;
+      building_count: number;
+      lon: number;
+      lat: number;
+      expected_ignitions: number;
+      mean_collapse_prob: number;
+      buildings_at_fire_risk: number;
+    }>;
+  };
+  landslide?: {
+    model: string;
+    high_risk_buildings: number;
+    moderate_risk_buildings: number;
+    max_newmark_dn_cm: number;
+    mean_slope_deg_high_risk: number;
+    geojson?: GeoJSON.FeatureCollection;
+    top_hotspots: Array<{
+      h3_index: string;
+      lon: number;
+      lat: number;
+      building_count: number;
+      high_risk_buildings: number;
+      max_dn_cm: number;
+      mean_slope_deg: number;
+    }>;
+  };
+}
+
+export interface FieldInspectionRecord {
+  id: number;
+  region: string;
+  building_id: string;
+  inspector_id: string;
+  atc20_tag: 'GREEN' | 'YELLOW' | 'RED';
+  observed_ds: number;
+  predicted_collapse_prob: number;
+  lon?: number | null;
+  lat?: number | null;
+  notes: string;
+  created_at_utc: string;
+}
+
+export interface FieldCalibrationResponse {
+  status: string;
+  region: string;
+  sample_size: number;
+  heavy_or_red_observed: number;
+  tag_counts: Record<'GREEN' | 'YELLOW' | 'RED', number>;
+  prior_alpha: number;
+  prior_beta: number;
+  alpha_post: number;
+  beta_post: number;
+  posterior_mean_heavy_rate: number;
+  ci95_low: number;
+  ci95_high: number;
+  predicted_mean_rate: number;
+  bias_ratio: number;
+  recommended_kriging_multiplier: number;
+}
+
+export interface PinnedScenarioSnapshot {
+  label: string;
+  scenarioId: string;
+  collapsedBuildings: number;
+  estimatedFatalities: number;
+  maxPga: number;
+}
+
+export interface ValidationConfusionMatrix {
+  threshold: number;
+  tp: number;
+  fp: number;
+  fn: number;
+  tn: number;
+  precision: number;
+  recall: number;
+  accuracy: number;
+}
+
+export interface ValidationBranchMetrics {
+  n_samples: number;
+  positive_rate: number;
+  roc_auc: number;
+  collapse_f1: number;
+  macro_f1: number;
+  precision_at_k: Record<string, number>;
+  cohen_kappa: number;
+  ece_10bin: number;
+  brier_score: number;
+  confusion_matrix?: ValidationConfusionMatrix;
+  grade_confusion_5x5?: Record<string, Record<string, number>>;
+}
+
+export interface ValidationCellErrorItem {
+  h3_index: string;
+  building_count: number;
+  lon: number;
+  lat: number;
+  observed_collapses: number;
+  observed_collapse_rate: number;
+  predicted_physics_rate: number;
+  predicted_calibrated_rate: number;
+  rate_bias: number;
+  abs_rate_error: number;
+  brier_mae: number;
+  mean_vs30_ms: number;
+}
+
+export interface ValidationResponse {
+  status: string;
+  event: string;
+  ground_truth_source: string;
+  dataset_version?: string;
+  match_coverage?: {
+    matched_buildings: number;
+    total_validation_points: number;
+    coverage_pct: number;
+    insar_raster_coverage?: {
+      in_bounds_buildings: number;
+      out_of_bounds_buildings: number;
+      in_bounds_pct: number;
+    } | null;
+  };
+  uncertainty_summary?: {
+    physics_brier?: number;
+    physics_ece?: number;
+    calibrated_brier?: number;
+    calibrated_ece?: number;
+    spatial_cv_folds: number;
+  };
+  total_validation_points: number;
+  total_validation_collapses: number;
+  total_validation_severe_ds3_plus: number;
+  matched_buildings: number;
+  matched_collapses: number;
+  matched_severe_ds3_plus: number;
+  engine_mode: string;
+  physics_only: ValidationBranchMetrics;
+  insar_calibrated: {
+    cv_scheme: string;
+    dpm_source: string;
+    insar_raster_coverage?: {
+      in_bounds_buildings: number;
+      out_of_bounds_buildings: number;
+      in_bounds_pct: number;
+    } | null;
+    collapse: ValidationBranchMetrics;
+    severe_ds3_plus: ValidationBranchMetrics;
+  } | null;
+  spatial_error_summary: {
+    evaluated_h3_cells: number;
+    mean_cell_abs_error: number;
+    worst_cells: ValidationCellErrorItem[];
+    best_calibrated_cells: ValidationCellErrorItem[];
+  };
+  spatial_error_geojson: GeoJSON.FeatureCollection;
+  compute_ms: number;
+}
+
+export interface MultiEventStationSubsetMetrics {
+  count: number;
+  mean_ln_residual: number;
+  median_ratio_obs_over_pred: number;
+  rmse_ln_pga: number;
+  mae_pga_g: number;
+  mean_pred_sigma_ln: number;
+  std_z_score: number;
+  within_1_sigma_pct: number;
+  within_2_sigma_pct: number;
+}
+
+export interface MultiEventStationSummaryRow {
+  event_key: string;
+  event: string;
+  usgs_event_id: string;
+  station_count: number;
+  near_field_count: number;
+  min_r_jb_km: number;
+  max_r_jb_km: number;
+  data_coverage_note: string;
+  unconditioned_all: MultiEventStationSubsetMetrics;
+  loo_kriging_all: MultiEventStationSubsetMetrics;
+  unconditioned_near_field_50km: MultiEventStationSubsetMetrics;
+  loo_kriging_near_field_50km: MultiEventStationSubsetMetrics;
+}
+
+export interface MultiEvent2023BenchmarkResponse {
+  status: string;
+  frozen_settings: {
+    gmpe_model: string;
+    kriging_correlation_length_km: number;
+    kriging_prior_sigma_source?: string;
+    kriging_prior_sigma_sq: number;
+    kriging_nugget_fraction?: number;
+    kriging_nugget: number;
+    per_event_tuning: boolean;
+  };
+  summary_table: MultiEventStationSummaryRow[];
+}
+
+export interface CityRegionDescriptor {
+  region: string;
+  parquet_path: string;
+  bytes: number;
+  has_roads: boolean;
+  has_facilities: boolean;
+  has_dem: boolean;
+}
+
+export interface CityIngestJobStatus {
+  job_id: string;
+  job_type: string;
+  region: string;
+  status: string;
+  progress_pct: number;
+  stage: string;
+  result?: Record<string, unknown> | null;
+  error?: string | null;
+}
 

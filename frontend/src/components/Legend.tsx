@@ -1,13 +1,39 @@
 import React, { useState } from 'react';
 import { Info, ChevronDown, ChevronUp } from 'lucide-react';
 import { LayerVisibility } from '../types';
+import { DataOriginKind, getLayerOrigin, PROVENANCE_META } from '../utils/provenance';
 
 interface LegendProps {
   visibility: LayerVisibility;
+  isLiveApi?: boolean;
+  activeRegion?: 'antakya' | 'istanbul';
 }
 
-export const Legend: React.FC<LegendProps> = ({ visibility }) => {
+const OriginTag: React.FC<{ kind: DataOriginKind; title?: string }> = ({ kind, title }) => {
+  const meta = PROVENANCE_META[kind];
+  return (
+    <span
+      title={title ?? meta.description}
+      style={{
+        color: meta.color,
+        backgroundColor: meta.bg,
+        border: `1px solid ${meta.border}`,
+      }}
+      className="ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-wide inline-block"
+    >
+      {meta.shortLabel}
+    </span>
+  );
+};
+
+export const Legend: React.FC<LegendProps> = ({
+  visibility,
+  isLiveApi = false,
+  activeRegion = 'antakya',
+}) => {
   const [collapsed, setCollapsed] = useState(false);
+
+  const originFor = (key: keyof LayerVisibility) => getLayerOrigin(key, isLiveApi, activeRegion);
 
   return (
     <div className={`gis-legend-card ${collapsed ? 'legend-collapsed' : ''}`}>
@@ -25,10 +51,39 @@ export const Legend: React.FC<LegendProps> = ({ visibility }) => {
 
       {!collapsed && (
         <div className="legend-body">
+          {/* Data-origin key */}
+          <div className="legend-section">
+            <div className="legend-section-title">Veri Kaynağı Sınıflandırması</div>
+            <div className="legend-items">
+              {(['measured', 'model', 'synthetic'] as const).map((kind) => {
+                const meta = PROVENANCE_META[kind];
+                return (
+                  <div key={kind} className="legend-item">
+                    <span
+                      className="legend-swatch"
+                      style={{ background: meta.color, borderRadius: '50%' }}
+                    ></span>
+                    <span className="legend-text">
+                      <b style={{ color: meta.color }}>{meta.label}:</b>{' '}
+                      {kind === 'measured'
+                        ? 'İstasyon / Fay / Uydu'
+                        : kind === 'model'
+                          ? 'GMPE / Kırılganlık / Ağ'
+                          : 'Tatbikat / Çevrimdışı'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Building Damage Grade Legend */}
           {visibility.buildings3d && (
             <div className="legend-section">
-              <div className="legend-section-title">3D Building Damage (EMS-98)</div>
+              <div className="legend-section-title flex items-center justify-between">
+                <span>3D Building Damage (EMS-98)</span>
+                <OriginTag kind={originFor('buildings3d').kind} title={originFor('buildings3d').sourceNote} />
+              </div>
               <div className="legend-items">
                 <div className="legend-item">
                   <span className="legend-swatch" style={{ background: '#10b981' }}></span>
@@ -53,7 +108,10 @@ export const Legend: React.FC<LegendProps> = ({ visibility }) => {
           {/* ShakeMap Legend */}
           {visibility.shakemap && (
             <div className="legend-section">
-              <div className="legend-section-title">Ground Shaking (PGA / MMI)</div>
+              <div className="legend-section-title flex items-center justify-between">
+                <span>Ground Shaking (PGA / MMI)</span>
+                <OriginTag kind={originFor('shakemap').kind} title={originFor('shakemap').sourceNote} />
+              </div>
               <div className="shakemap-ramp-bar">
                 <div className="ramp-gradient"></div>
               </div>
@@ -68,7 +126,10 @@ export const Legend: React.FC<LegendProps> = ({ visibility }) => {
           {/* InSAR DPM Legend */}
           {visibility.insar && (
             <div className="legend-section">
-              <div className="legend-section-title">InSAR Coherence Loss (DPM)</div>
+              <div className="legend-section-title flex items-center justify-between">
+                <span>InSAR Coherence Loss (DPM)</span>
+                <OriginTag kind={originFor('insar').kind} title={originFor('insar').sourceNote} />
+              </div>
               <div className="legend-items">
                 <div className="legend-item">
                   <span className="legend-swatch" style={{ background: '#a855f7', opacity: 0.6 }}></span>
@@ -85,7 +146,10 @@ export const Legend: React.FC<LegendProps> = ({ visibility }) => {
           {/* Isochrone Legend */}
           {visibility.isochrones && (
             <div className="legend-section">
-              <div className="legend-section-title">Emergency Reachability</div>
+              <div className="legend-section-title flex items-center justify-between">
+                <span>Emergency Reachability</span>
+                <OriginTag kind={originFor('isochrones').kind} title={originFor('isochrones').sourceNote} />
+              </div>
               <div className="legend-items">
                 <div className="legend-item">
                   <span className="legend-line" style={{ borderColor: '#06b6d4' }}></span>
@@ -106,11 +170,14 @@ export const Legend: React.FC<LegendProps> = ({ visibility }) => {
           {/* Fault Line Legend */}
           {visibility.faults && (
             <div className="legend-section">
-              <div className="legend-section-title">Active Fault Traces</div>
+              <div className="legend-section-title flex items-center justify-between">
+                <span>Active Fault Traces</span>
+                <OriginTag kind={originFor('faults').kind} title={originFor('faults').sourceNote} />
+              </div>
               <div className="legend-items">
                 <div className="legend-item">
                   <span className="legend-line" style={{ borderColor: '#ff2d55', borderWidth: '3px' }}></span>
-                  <span className="legend-text">MTA Active Rupture Segment</span>
+                  <span className="legend-text">GEM / MTA Active Rupture Segment</span>
                 </div>
               </div>
             </div>
@@ -119,14 +186,17 @@ export const Legend: React.FC<LegendProps> = ({ visibility }) => {
           {/* Stations Legend */}
           {visibility.stations && (
             <div className="legend-section">
-              <div className="legend-section-title">Strong-Motion Network</div>
+              <div className="legend-section-title flex items-center justify-between">
+                <span>Strong-Motion Network</span>
+                <OriginTag kind={originFor('stations').kind} title={originFor('stations').sourceNote} />
+              </div>
               <div className="legend-items">
                 <div className="legend-item">
                   <span
                     className="legend-swatch"
                     style={{ background: '#0891b2', borderRadius: '50%', border: '1.5px solid #fff' }}
                   ></span>
-                  <span className="legend-text">AFAD Seismometer Station</span>
+                  <span className="legend-text">AFAD / KOERI Seismometer Station</span>
                 </div>
               </div>
             </div>
@@ -135,7 +205,10 @@ export const Legend: React.FC<LegendProps> = ({ visibility }) => {
           {/* Liquefaction Legend */}
           {visibility.liquefaction && (
             <div className="legend-section">
-              <div className="legend-section-title">Soil Liquefaction (LPI)</div>
+              <div className="legend-section-title flex items-center justify-between">
+                <span>Soil Liquefaction (LPI)</span>
+                <OriginTag kind={originFor('liquefaction').kind} title={originFor('liquefaction').sourceNote} />
+              </div>
               <div className="legend-items">
                 <div className="legend-item">
                   <span className="legend-swatch" style={{ background: '#ef4444', opacity: 0.65 }}></span>
@@ -156,7 +229,10 @@ export const Legend: React.FC<LegendProps> = ({ visibility }) => {
           {/* Critical Facilities Legend */}
           {visibility.criticalInfrastructure && (
             <div className="legend-section">
-              <div className="legend-section-title">Kritik Tesisler & Köprüler</div>
+              <div className="legend-section-title flex items-center justify-between">
+                <span>Kritik Tesisler & Köprüler</span>
+                <OriginTag kind={originFor('criticalInfrastructure').kind} title={originFor('criticalInfrastructure').sourceNote} />
+              </div>
               <div className="legend-items">
                 <div className="legend-item">
                   <span className="legend-swatch" style={{ background: '#10b981', borderRadius: '50%' }}></span>
@@ -177,7 +253,10 @@ export const Legend: React.FC<LegendProps> = ({ visibility }) => {
           {/* Boreholes Legend */}
           {visibility.boreholes && (
             <div className="legend-section">
-              <div className="legend-section-title">Jeoteknik Sondajlar</div>
+              <div className="legend-section-title flex items-center justify-between">
+                <span>Jeoteknik Sondajlar</span>
+                <OriginTag kind="synthetic" title={originFor('boreholes').sourceNote} />
+              </div>
               <div className="legend-items">
                 <div className="legend-item">
                   <span className="legend-swatch" style={{ background: '#14b8a6', borderRadius: '50%', border: '2px solid #ffffff' }}></span>

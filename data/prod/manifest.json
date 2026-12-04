@@ -1,0 +1,149 @@
+{
+  "regions": {
+    "antakya": {
+      "bbox": [
+        36.02,
+        36.06,
+        36.36,
+        36.38
+      ],
+      "buildings": 127494,
+      "buildings_parquet_bytes": 14372953,
+      "missing_height_ratio": 0.0,
+      "road_nodes": 29758,
+      "road_edges": 36426,
+      "facilities": 832,
+      "dem": {
+        "dem_path": "antakya_dem_30m.tif",
+        "vs30_path": "antakya_vs30_30m.tif",
+        "shape": [
+          1152,
+          1224
+        ],
+        "bounds": [
+          36.02,
+          36.06,
+          36.36,
+          36.38
+        ],
+        "elev_min_m": 4.5,
+        "elev_max_m": 1787.6,
+        "vs30_min_ms": 140.0,
+        "vs30_max_ms": 920.0
+      },
+      "validation_2023": {
+        "rows": 23167,
+        "collapsed_count": 4193,
+        "label_column": "damage_lev",
+        "license": "CC BY 4.0"
+      }
+    },
+    "istanbul": {
+      "bbox": [
+        27.95,
+        40.76,
+        29.95,
+        41.58
+      ],
+      "buildings": 1336590,
+      "buildings_parquet_bytes": 149616468,
+      "missing_height_ratio": 0.0,
+      "road_nodes": 412822,
+      "road_edges": 509333,
+      "facilities": 8985,
+      "dem": {
+        "dem_path": "istanbul_dem_30m.tif",
+        "vs30_path": "istanbul_vs30_30m.tif",
+        "shape": [
+          2952,
+          7200
+        ],
+        "bounds": [
+          27.95,
+          40.76,
+          29.95,
+          41.58
+        ],
+        "elev_min_m": -35.0,
+        "elev_max_m": 646.6,
+        "vs30_min_ms": 155.0,
+        "vs30_max_ms": 920.0
+      },
+      "validation_2023": null
+    }
+  },
+  "artifacts": {
+    "antakya_dem_30m.tif": {
+      "bytes": 6364733,
+      "sha256": "ab9af8c90ff3bb70ee2385f9dd98e0fb370004a216ec8e91c86459cd67a87bd1",
+      "license": "Copernicus Open (Tier-1)"
+    },
+    "antakya_vs30_30m.tif": {
+      "bytes": 5859651,
+      "sha256": "1a432d4866f5d667abc4ebd16ad878d559274ea7efb3472b6cdf695aa28aa01a",
+      "license": "Derived Topographic (Tier-1)"
+    },
+    "antakya_buildings.parquet": {
+      "bytes": 14372953,
+      "sha256": "9c5e6b78f9cf710c57bc53c71641c3f2d216a149dcba8be6c02b161eaa004f46",
+      "license": "Overture/ODbL v1.0 + CDLA-P-2.0 (Tier-2 Runtime)"
+    },
+    "antakya_road_nodes.parquet": {
+      "bytes": 399181,
+      "sha256": "5bc77e1ce84387f16359159af6a5723651ea063427454f956df8fb42e5170afe",
+      "license": "Overture/ODbL v1.0 (Tier-2 Runtime)"
+    },
+    "antakya_road_edges.parquet": {
+      "bytes": 2056839,
+      "sha256": "af801bc91b5ba1fd186f14960f618fe0625b41feecd5bea106ae1b4cc957638f",
+      "license": "Overture/ODbL v1.0 (Tier-2 Runtime)"
+    },
+    "antakya_facilities.parquet": {
+      "bytes": 41548,
+      "sha256": "92ac95c636630ff9e5042d61a8ea1b44e9b578ef7823275a5fe8e6a403c33b45",
+      "license": "Overture/OSM (Tier-2 Runtime)"
+    },
+    "antakya_2023_validation.parquet": {
+      "bytes": 512331,
+      "sha256": "213294791d2f3d435f194b89f3cc1b407e596e68bc904586366865a4d062c04a",
+      "license": "CC BY 4.0 (Zenodo 18437501)"
+    },
+    "istanbul_dem_30m.tif": {
+      "bytes": 46156765,
+      "sha256": "619abc62ce521e8da55222e1f98e001cad3603fd9ba6af76cddbc36e9e908127",
+      "license": "Copernicus Open (Tier-1)"
+    },
+    "istanbul_vs30_30m.tif": {
+      "bytes": 45520689,
+      "sha256": "270e6293152bb1731ffb8de5a1c5cfcd35e0c6f5f63d63e79db5bac34b41cef2",
+      "license": "Derived Topographic (Tier-1)"
+    },
+    "istanbul_buildings.parquet": {
+      "bytes": 149616468,
+      "sha256": "4a2242936baa9e68e520cf5377c09d3aacdbc6cb6f0e305e0842c94d0b656fba",
+      "license": "Overture/ODbL v1.0 + CDLA-P-2.0 (Tier-2 Runtime)"
+    },
+    "istanbul_road_nodes.parquet": {
+      "bytes": 4446837,
+      "sha256": "632568cb8c39be239b3e4649a6752c3910789d2fb767200e10a8cc050e2097f7",
+      "license": "Overture/ODbL v1.0 (Tier-2 Runtime)"
+    },
+    "istanbul_road_edges.parquet": {
+      "bytes": 21285661,
+      "sha256": "1c96a6341b8eadf4b60402809576f3aeb658041f0c61726b6695934e23ed55d8",
+      "license": "Overture/ODbL v1.0 (Tier-2 Runtime)"
+    },
+    "istanbul_facilities.parquet": {
+      "bytes": 471029,
+      "sha256": "31d2f346c51fcc4bc1aa65a22cb6de37976d367cd9675779b784117431bcae27",
+      "license": "Overture/OSM (Tier-2 Runtime)"
+    }
+  },
+  "license_firewall": {
+    "core_code_license": "Apache-2.0",
+    "cc_by_nc_4_0_present": false,
+    "google_open_buildings_turkey": false
+  },
+  "generated_at_utc": "2026-11-23T07:58:16.166596+00:00",
+  "overture_release": "2026-10-21.0"
+}

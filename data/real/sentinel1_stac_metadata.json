@@ -1,0 +1,106 @@
+{
+  "source": "ESA Copernicus Sentinel-1A IW GRD VV (Planetary Computer STAC)",
+  "pre_scene_id": "S1A_IW_GRDH_1SDV_20230128T153359_20230128T153424_046986_05A2B6",
+  "post_scene_id": "S1A_IW_GRDH_1SDV_20230209T153358_20230209T153423_047161_05A88A",
+  "orbit_direction": "ASCENDING",
+  "relative_orbit": 14,
+  "bounds": [
+    36.12,
+    36.17,
+    36.2,
+    36.24
+  ],
+  "shape": [
+    160,
+    160
+  ],
+  "mean_dpm": 0.3031,
+  "max_dpm": 0.7715,
+  "severe_damage_ratio": 0.677,
+  "stac_scenes": [
+    {
+      "id": "S1A_IW_GRDH_1SDV_20230215T034312_20230215T034337_047241_05AB34",
+      "datetime": "2023-02-15T03:43:25.084227+00:00",
+      "bbox": [
+        33.39565197,
+        35.16011994,
+        36.46803894,
+        37.05806323
+      ],
+      "orbit_state": "descending",
+      "relative_orbit": 94,
+      "instrument_mode": "IW",
+      "platform": "SENTINEL-1A"
+    },
+    {
+      "id": "S1A_IW_GRDH_1SDV_20230210T033452_20230210T033517_047168_05A8CD",
+      "datetime": "2023-02-10T03:35:05.164287+00:00",
+      "bbox": [
+        35.52789819,
+        35.53566219,
+        38.61010928,
+        37.4319534
+      ],
+      "orbit_state": "descending",
+      "relative_orbit": 21,
+      "instrument_mode": "IW",
+      "platform": "SENTINEL-1A"
+    },
+    {
+      "id": "S1A_IW_GRDH_1SDV_20230209T153358_20230209T153423_047161_05A88A",
+      "datetime": "2023-02-09T15:34:11.480005+00:00",
+      "bbox": [
+        34.75593753,
+        35.3810013,
+        37.84738149,
+        37.27907017
+      ],
+      "orbit_state": "ascending",
+      "relative_orbit": 14,
+      "instrument_mode": "IW",
+      "platform": "SENTINEL-1A"
+    },
+    {
+      "id": "S1A_IW_GRDH_1SDV_20230203T034313_20230203T034338_047066_05A559",
+      "datetime": "2023-02-03T03:43:25.692484+00:00",
+      "bbox": [
+        33.39352183,
+        35.16015172,
+        36.46611532,
+        37.05816304
+      ],
+      "orbit_state": "descending",
+      "relative_orbit": 94,
+      "instrument_mode": "IW",
+      "platform": "SENTINEL-1A"
+    },
+    {
+      "id": "S1A_IW_GRDH_1SDV_20230129T033453_20230129T033518_046993_05A2FE",
+      "datetime": "2023-01-29T03:35:06.049788+00:00",
+      "bbox": [
+        35.52674309,
+        35.53567091,
+        38.60905086,
+        37.43189887
+      ],
+      "orbit_state": "descending",
+      "relative_orbit": 21,
+      "instrument_mode": "IW",
+      "platform": "SENTINEL-1A"
+    },
+    {
+      "id": "S1A_IW_GRDH_1SDV_20230128T153359_20230128T153424_046986_05A2B6",
+      "datetime": "2023-01-28T15:34:12.473913+00:00",
+      "bbox": [
+        34.75425204,
+        35.38108866,
+        37.84549509,
+        37.27913395
+      ],
+      "orbit_state": "ascending",
+      "relative_orbit": 14,
+      "instrument_mode": "IW",
+      "platform": "SENTINEL-1A"
+    }
+  ]
+}

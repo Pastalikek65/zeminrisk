@@ -20,12 +20,14 @@ interface ScenarioCompareModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectScenario: (scenarioId: string) => void;
+  activeRegion?: 'antakya' | 'istanbul';
 }
 
 export const ScenarioCompareModal: React.FC<ScenarioCompareModalProps> = ({
   isOpen,
   onClose,
   onSelectScenario,
+  activeRegion = 'antakya',
 }) => {
   const [comparisons, setComparisons] = useState<ScenarioComparisonItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
@@ -33,11 +35,11 @@ export const ScenarioCompareModal: React.FC<ScenarioCompareModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setLoading(true);
-      getScenarioComparisonMatrix()
+      getScenarioComparisonMatrix(activeRegion)
         .then((data) => setComparisons(data.comparisons || []))
         .finally(() => setLoading(false));
     }
-  }, [isOpen]);
+  }, [isOpen, activeRegion]);
 
   if (!isOpen) return null;
 

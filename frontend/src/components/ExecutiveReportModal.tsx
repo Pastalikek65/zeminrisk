@@ -18,12 +18,16 @@ import {
 interface ExecutiveReportModalProps {
   pgaG: number;
   scenarioName: string;
+  activeRegion?: 'antakya' | 'istanbul';
+  magnitude?: number;
   onClose: () => void;
 }
 
 export const ExecutiveReportModal: React.FC<ExecutiveReportModalProps> = ({
   pgaG,
   scenarioName,
+  activeRegion = 'antakya',
+  magnitude,
   onClose,
 }) => {
   const [report, setReport] = useState<ExecutiveReportData | null>(null);
@@ -31,11 +35,11 @@ export const ExecutiveReportModal: React.FC<ExecutiveReportModalProps> = ({
 
   useEffect(() => {
     setLoading(true);
-    fetchExecutiveReport(pgaG, scenarioName)
+    fetchExecutiveReport(pgaG, scenarioName, activeRegion, magnitude)
       .then((data) => setReport(data))
       .catch((err) => console.error('Failed to load executive report:', err))
       .finally(() => setLoading(false));
-  }, [pgaG, scenarioName]);
+  }, [pgaG, scenarioName, activeRegion, magnitude]);
 
   const handlePrint = () => {
     window.print();

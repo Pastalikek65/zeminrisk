@@ -14,7 +14,10 @@ from __future__ import annotations
 import math
 from typing import Any
 
+import numpy as np
 from pydantic import BaseModel
+
+from zemin.site_characterization import get_site_lookup, vs30_to_tbdy_class
 
 
 class StratigraphyLayer(BaseModel):
@@ -132,6 +135,88 @@ BOREHOLE_STRAT_NODES: list[dict[str, Any]] = [
     },
 ]
 
+ISTANBUL_STRAT_NODES: list[dict[str, Any]] = [
+    {
+        "id": "IST-BH-01",
+        "name": "Avcılar Sahil Gürpınar Kil Formasyonu Sondajı",
+        "lon": 28.718,
+        "lat": 40.978,
+        "elev": 18.0,
+        "gwt": 2.4,
+        "bedrock_depth": 52.0,
+        "vs_alluvium": 185.0,
+        "soil_class": "ZD",
+    },
+    {
+        "id": "IST-BH-02",
+        "name": "Küçükçekmece Gölü Doğusu Alüvyon Sondajı",
+        "lon": 28.778,
+        "lat": 40.992,
+        "elev": 9.0,
+        "gwt": 1.4,
+        "bedrock_depth": 46.0,
+        "vs_alluvium": 165.0,
+        "soil_class": "ZE",
+    },
+    {
+        "id": "IST-BH-03",
+        "name": "Bakırköy Kireçtaşı - Marn Geçiş Sondajı",
+        "lon": 28.875,
+        "lat": 40.985,
+        "elev": 26.0,
+        "gwt": 4.2,
+        "bedrock_depth": 24.0,
+        "vs_alluvium": 275.0,
+        "soil_class": "ZC",
+    },
+    {
+        "id": "IST-BH-04",
+        "name": "Zeytinburnu Kıyı Dolgu & Çukurçeşme Sondajı",
+        "lon": 28.905,
+        "lat": 40.991,
+        "elev": 12.0,
+        "gwt": 1.8,
+        "bedrock_depth": 38.0,
+        "vs_alluvium": 195.0,
+        "soil_class": "ZD",
+    },
+    {
+        "id": "IST-BH-05",
+        "name": "Fatih - Haliç Eski Nehir Yatağı Sondajı",
+        "lon": 28.952,
+        "lat": 41.018,
+        "elev": 14.0,
+        "gwt": 1.6,
+        "bedrock_depth": 44.0,
+        "vs_alluvium": 170.0,
+        "soil_class": "ZE",
+    },
+    {
+        "id": "IST-BH-06",
+        "name": "Kadıköy Kurbağalıdere & Trakya Formasyonu Sondajı",
+        "lon": 29.035,
+        "lat": 40.990,
+        "elev": 22.0,
+        "gwt": 3.0,
+        "bedrock_depth": 21.0,
+        "vs_alluvium": 310.0,
+        "soil_class": "ZC",
+    },
+]
+
+
+def _strat_nodes_for_location(
+    lat: float | None = None,
+    lon: float | None = None,
+    region: str | None = None,
+) -> tuple[list[dict[str, Any]], bool]:
+    reg = (region or "").strip().lower()
+    if reg == "istanbul" or (
+        reg == "" and lat is not None and lon is not None and lat >= 40.2 and 27.5 <= lon <= 30.2
+    ):
+        return ISTANBUL_STRAT_NODES, True
+    return BOREHOLE_STRAT_NODES, False
+
 
 def _haversine_m(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
     """Haversine distance in meters."""
@@ -147,31 +232,42 @@ def _haversine_m(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
     return 2.0 * r * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
 
 
-def interpolate_subsurface_profile(lat: float, lon: float) -> SyntheticBoreholeProfile:
+def interpolate_subsurface_profile(
+    lat: float,
+    lon: float,
+    region: str | None = None,
+) -> SyntheticBoreholeProfile:
     """Interpolate continuous 3D geotechnical stratigraphy at any coordinate."""
-    # Check coverage area: must be within 25 km of surveyed Antakya basin borehole network
-    min_dist_m = min(
-        _haversine_m(lon, lat, node["lon"], node["lat"]) for node in BOREHOLE_STRAT_NODES
-    )
-    if min_dist_m > 25000.0:
+    nodes, is_ist = _strat_nodes_for_location(lat=lat, lon=lon, region=region)
+    area_name = "İstanbul / Marmara Havzası" if is_ist else "Antakya graben havzası"
+    max_dist_m = 45_000.0 if is_ist else 25_000.0
+    min_dist_m = min(_haversine_m(lon, lat, node["lon"], node["lat"]) for node in nodes)
+    if min_dist_m > max_dist_m:
         raise ValueError(
-            f"Koordinat ({lat:.3f}, {lon:.3f}) Antakya graben havzası mikrobölgeleme "
-            f"kapsama alanı dışındadır (mesafe: {min_dist_m / 1000:.1f} km > 25 km)."
+            f"Koordinat ({lat:.3f}, {lon:.3f}) {area_name} mikrobölgeleme "
+            f"kapsama alanı dışındadır (mesafe: {min_dist_m / 1000:.1f} km)."
         )
 
     weights: list[float] = []
-    for node in BOREHOLE_STRAT_NODES:
+    for node in nodes:
         dist = max(30.0, _haversine_m(lon, lat, node["lon"], node["lat"]))
         weights.append(1.0 / (dist ** 2.0))
 
     total_w = sum(weights)
     norm_w = [w / total_w for w in weights]
 
-    nodes = BOREHOLE_STRAT_NODES
     bedrock_depth = sum(w * n["bedrock_depth"] for w, n in zip(norm_w, nodes, strict=False))
     gwt = sum(w * n["gwt"] for w, n in zip(norm_w, nodes, strict=False))
-    vs_alluvium = sum(w * n["vs_alluvium"] for w, n in zip(norm_w, nodes, strict=False))
-    elev = sum(w * n["elev"] for w, n in zip(norm_w, nodes, strict=False))
+    bh_vs_alluvium = sum(w * n["vs_alluvium"] for w, n in zip(norm_w, nodes, strict=False))
+
+    # Ground surface elevation & Vs30 conditioned on real Copernicus GLO-30 30m DEM
+    real_elev_arr, real_vs30_arr = get_site_lookup().sample_points(
+        np.array([lon], dtype=np.float64),
+        np.array([lat], dtype=np.float64),
+    )
+    elev = float(real_elev_arr[0])
+    real_vs30 = float(real_vs30_arr[0])
+    vs_alluvium = 0.65 * bh_vs_alluvium + 0.35 * real_vs30
 
     bedrock_depth = round(bedrock_depth, 1)
     gwt = round(gwt, 1)
@@ -307,19 +403,20 @@ def interpolate_subsurface_profile(lat: float, lon: float) -> SyntheticBoreholeP
     )
 
 
-def get_fence_diagram_transect() -> FenceDiagramResult:
-    """Generate 3D longitudinal fence diagram across the Antakya graben."""
+def get_fence_diagram_transect(region: str = "antakya") -> FenceDiagramResult:
+    """Generate 3D longitudinal fence diagram across the target graben/coastal basin."""
+    nodes, is_ist = _strat_nodes_for_location(region=region)
     profile_points: list[FenceProfilePoint] = []
     total_dist = 0.0
 
     prev_coords: list[float] | None = None
-    for node in BOREHOLE_STRAT_NODES:
+    for node in nodes:
         coords = [node["lon"], node["lat"]]
         if prev_coords is not None:
             total_dist += _haversine_m(prev_coords[0], prev_coords[1], coords[0], coords[1])
         prev_coords = coords
 
-        profile = interpolate_subsurface_profile(node["lat"], node["lon"])
+        profile = interpolate_subsurface_profile(node["lat"], node["lon"], region=region)
         profile_points.append(
             FenceProfilePoint(
                 station_name=node["name"],
@@ -329,6 +426,24 @@ def get_fence_diagram_transect() -> FenceDiagramResult:
                 bedrock_depth_m=profile.bedrock_depth_m,
                 layers=profile.layers,
             )
+        )
+
+    if is_ist:
+        insights = [
+            "Avcılar - Küçükçekmece kıyı kesitinde alüvyon kalınlığı 44–52 m bandına ulaşır.",
+            "Bakırköy ve Kadıköy Trakya Formasyonu kaya eşiği 21–24 m civarında yer alır.",
+            "Yeraltı su tablası Küçükçekmece ve Haliç kıyısında 1.4–1.8 m derinliktedir.",
+            (
+                "Yumuşak kıyı zeminlerinde T0 = 0.9–1.2 s rezonans periyodu "
+                "7-14 katlı yapıları etkiler."
+            ),
+        ]
+        return FenceDiagramResult(
+            transect_id="TRANSECT-ISTANBUL-3D-FENCE",
+            name="İstanbul Marmara Kıyı Kuşağı 3D Geoteknik Stratigrafi Kesiti",
+            total_length_m=round(total_dist, 1),
+            stations=profile_points,
+            engineering_insights=insights,
         )
 
     insights = [
@@ -345,3 +460,100 @@ def get_fence_diagram_transect() -> FenceDiagramResult:
         stations=profile_points,
         engineering_insights=insights,
     )
+
+
+def compute_topographic_transect(
+    coords: list[list[float]] | None = None,
+    num_points: int = 60,
+    pga_g: float = 1.05,
+    region: str = "antakya",
+) -> dict[str, Any]:
+    """Sample a continuous 30m Copernicus DEM + Wald-Allen Vs30 cross-section transect."""
+    default_pts = (
+        [[28.720, 40.985], [28.875, 40.985], [28.952, 41.008]]
+        if region.strip().lower() == "istanbul"
+        else [[36.178, 36.202], [36.159, 36.202], [36.135, 36.202]]
+    )
+    if not coords or len(coords) < 2:
+        pts_poly = default_pts
+    else:
+        pts_poly = [[float(c[0]), float(c[1])] for c in coords if len(c) >= 2]
+        if len(pts_poly) < 2:
+            pts_poly = default_pts
+
+    n_out = max(10, min(200, int(num_points)))
+    cum_km: list[float] = [0.0]
+    for i in range(1, len(pts_poly)):
+        seg_m = _haversine_m(
+            pts_poly[i - 1][0], pts_poly[i - 1][1], pts_poly[i][0], pts_poly[i][1]
+        )
+        cum_km.append(cum_km[-1] + seg_m / 1000.0)
+
+    total_km = max(0.05, cum_km[-1])
+    sample_dists = np.linspace(0.0, cum_km[-1], n_out, dtype=np.float64)
+    cum_arr = np.asarray(cum_km, dtype=np.float64)
+    poly_lons = np.asarray([p[0] for p in pts_poly], dtype=np.float64)
+    poly_lats = np.asarray([p[1] for p in pts_poly], dtype=np.float64)
+
+    lons = np.interp(sample_dists, cum_arr, poly_lons)
+    lats = np.interp(sample_dists, cum_arr, poly_lats)
+
+    elev_arr, vs30_arr = get_site_lookup().sample_points(lons, lats)
+
+    transect_points: list[dict[str, Any]] = []
+    for i in range(n_out):
+        elev_m = float(elev_arr[i])
+        vs30_ms = float(vs30_arr[i])
+        soil_cls = vs30_to_tbdy_class(vs30_ms)
+
+        # Groundwater depth: shallow (~1.5m) on flat valley (<95m), deeper on rock slopes
+        if elev_m < 95.0:
+            gwt_depth = 1.5
+        elif elev_m < 140.0:
+            gwt_depth = 1.5 + (elev_m - 95.0) * 0.22
+        else:
+            gwt_depth = 11.5 + (elev_m - 140.0) * 0.04
+        water_table_elev = elev_m - gwt_depth
+
+        # Alluvium thickness above Miocene/limestone bedrock
+        if vs30_ms < 220.0 and elev_m < 105.0:
+            alluv_thick = float(np.clip(58.0 - (vs30_ms - 140.0) * 0.22, 34.0, 62.0))
+        elif vs30_ms < 360.0:
+            alluv_thick = float(np.clip(32.0 - (vs30_ms - 220.0) * 0.14, 12.0, 34.0))
+        elif vs30_ms < 600.0:
+            alluv_thick = float(np.clip(12.0 - (vs30_ms - 360.0) * 0.025, 5.0, 12.0))
+        else:
+            alluv_thick = 4.0
+        bedrock_elev = elev_m - alluv_thick
+
+        lpi = (
+            float(
+                np.clip((pga_g / 0.85) * (320.0 - vs30_ms) / 8.0, 0.0, 28.0)
+            )
+            if elev_m < 105.0 and vs30_ms < 320.0 and pga_g >= 0.12
+            else 0.0
+        )
+
+        transect_points.append(
+            {
+                "distance_km": round(float(sample_dists[i]), 3),
+                "lon": round(float(lons[i]), 6),
+                "lat": round(float(lats[i]), 6),
+                "elevation_m": round(elev_m, 1),
+                "water_table_elev_m": round(water_table_elev, 1),
+                "bedrock_elev_m": round(bedrock_elev, 1),
+                "alluvium_thickness_m": round(alluv_thick, 1),
+                "vs30_ms": round(vs30_ms, 1),
+                "soil_class": soil_cls,
+                "lpi": round(lpi, 1),
+            }
+        )
+
+    return {
+        "status": "success",
+        "data_source": "Copernicus GLO-30 (30m DEM) + Wald-Allen Vs30",
+        "total_distance_km": round(total_km, 2),
+        "min_elev_m": round(float(np.min(elev_arr)), 1),
+        "max_elev_m": round(float(np.max(elev_arr)), 1),
+        "points": transect_points,
+    }

@@ -10,8 +10,16 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from zemin.damage import assess_building_stock_damage, generate_sample_antakya_buildings
+from zemin.damage import assess_real_urban_damage
 from zemin.infrastructure import CRITICAL_FACILITIES, evaluate_facility_status
+from zemin.tamp_sitrep import generate_tamp_sitrep_bundle
+
+__all__ = [
+    "ExecutiveReportData",
+    "SarPriorityZone",
+    "generate_executive_disaster_report",
+    "generate_tamp_sitrep_bundle",
+]
 
 
 class SarPriorityZone(BaseModel):
@@ -51,8 +59,7 @@ def generate_executive_disaster_report(
     scenario_name: str = "6 Şubat 2023 Pazarcık Depremi (Mw 7.8)",
 ) -> ExecutiveReportData:
     """Generate comprehensive executive disaster report for municipal command centers."""
-    bld_sample = generate_sample_antakya_buildings(count=120)
-    assessed_gdf = assess_building_stock_damage(bld_sample, pga_g=pga_g)
+    assessed_gdf = assess_real_urban_damage("antakya", pga_g=pga_g, max_buildings=300)
     total_bld = len(assessed_gdf)
 
     damage_counts = {
@@ -75,7 +82,8 @@ def generate_executive_disaster_report(
         total_fatalities += int(getattr(row, "estimated_fatalities", 0))
 
         floors = int(getattr(row, "floors", 4))
-        bld_area = floors * 180.0
+        footprint = float(getattr(row, "footprint_area_m2", 180.0))
+        bld_area = floors * footprint
         total_area_m2 += bld_area
 
     collapsed = damage_counts.get("D4_Collapse", 0)

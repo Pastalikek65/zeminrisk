@@ -257,9 +257,71 @@ RAW_SHM_STATIONS: list[dict[str, Any]] = [
     },
 ]
 
+ISTANBUL_SHM_STATIONS: list[dict[str, Any]] = [
+    {
+        "station_id": "IST-SHM-01",
+        "name": "15 Temmuz Şehitler Köprüsü (Asma Köprü Kule & Tabliye)",
+        "structure_type": "Çelik Asma Köprü",
+        "floors": 1,
+        "lon": 29.034,
+        "lat": 41.045,
+        "sensor_model": "Kinemetrics EpiSensor Optical Array",
+        "f0": 0.22,
+    },
+    {
+        "station_id": "IST-SHM-02",
+        "name": "Bakırköy Dr. Sadi Konuk Hastanesi (Sismik İzolatörlü Blok)",
+        "structure_type": "Kurşun Çekirdekli Kauçuk İzolatörlü (LRB) Betonarme",
+        "floors": 9,
+        "lon": 28.864,
+        "lat": 40.994,
+        "sensor_model": "Syscom MR3003C Triaxial 24-bit",
+        "f0": 0.42,
+    },
+    {
+        "station_id": "IST-SHM-03",
+        "name": "Zeytinburnu Kıyı Konut Kuleleri (1999 Öncesi RC)",
+        "structure_type": "Yüksek Katlı Betonarme Çerçeve",
+        "floors": 14,
+        "lon": 28.901,
+        "lat": 40.988,
+        "sensor_model": "Güralp 5TDE Accelerograph",
+        "f0": 0.65,
+    },
+    {
+        "station_id": "IST-SHM-04",
+        "name": "Avcılar Sahil E-5 Viyadük & Geçiş Köprüsü",
+        "structure_type": "Öngerilmeli Betonarme Viyadük",
+        "floors": 1,
+        "lon": 28.724,
+        "lat": 40.982,
+        "sensor_model": "GeoSIG AC-73 Structural Array",
+        "f0": 1.45,
+    },
+    {
+        "station_id": "IST-SHM-05",
+        "name": "Marmaray Yenikapı Transfer İstasyonu Kabuğu",
+        "structure_type": "Derin Diyafram Duvar & Çelik Çatı",
+        "floors": 3,
+        "lon": 28.952,
+        "lat": 41.005,
+        "sensor_model": "Kinemetrics Basalt 24-bit",
+        "f0": 1.90,
+    },
+]
 
-def get_shm_stations(pga_g: float = 1.05) -> list[ShmStation]:
-    """Return all instrumented SHM stations with live computed states."""
+
+def _shm_specs_for_region(region: str) -> list[dict[str, Any]]:
+    key = region.strip().lower()
+    if key == "istanbul":
+        return ISTANBUL_SHM_STATIONS
+    if key == "all":
+        return [*RAW_SHM_STATIONS, *ISTANBUL_SHM_STATIONS]
+    return RAW_SHM_STATIONS
+
+
+def get_shm_stations(pga_g: float = 1.05, region: str = "antakya") -> list[ShmStation]:
+    """Return instrumented SHM stations with live computed states for a target region."""
     return [
         _compute_shm_station(
             station_id=raw["station_id"],
@@ -272,13 +334,13 @@ def get_shm_stations(pga_g: float = 1.05) -> list[ShmStation]:
             f0=raw["f0"],
             pga_g=pga_g,
         )
-        for raw in RAW_SHM_STATIONS
+        for raw in _shm_specs_for_region(region)
     ]
 
 
-def get_shm_network_summary(pga_g: float = 1.05) -> ShmNetworkSummary:
+def get_shm_network_summary(pga_g: float = 1.05, region: str = "antakya") -> ShmNetworkSummary:
     """Return citywide structural health monitoring telemetry summary."""
-    stations = get_shm_stations(pga_g)
+    stations = get_shm_stations(pga_g, region=region)
     green = sum(1 for s in stations if s.safety_tag == "GREEN_TAG")
     yellow = sum(1 for s in stations if s.safety_tag == "YELLOW_TAG")
     red = sum(1 for s in stations if s.safety_tag == "RED_TAG")
@@ -299,10 +361,10 @@ def get_shm_network_summary(pga_g: float = 1.05) -> ShmNetworkSummary:
 
 
 def get_shm_telemetry_detail(
-    station_id: str, pga_g: float = 1.05
+    station_id: str, pga_g: float = 1.05, region: str = "all"
 ) -> ShmTelemetryDetail | None:
     """Generate time-series acceleration records and FFT power spectrum for a station."""
-    stations = get_shm_stations(pga_g)
+    stations = get_shm_stations(pga_g, region=region)
     station = next((s for s in stations if s.station_id == station_id), None)
     if station is None:
         return None
@@ -382,9 +444,9 @@ def get_shm_telemetry_detail(
     )
 
 
-def get_shm_stations_geojson(pga_g: float = 1.05) -> dict[str, Any]:
+def get_shm_stations_geojson(pga_g: float = 1.05, region: str = "antakya") -> dict[str, Any]:
     """Generate GeoJSON FeatureCollection of all SHM instrumented buildings."""
-    stations = get_shm_stations(pga_g)
+    stations = get_shm_stations(pga_g, region=region)
     features: list[dict[str, Any]] = []
 
     for st in stations:

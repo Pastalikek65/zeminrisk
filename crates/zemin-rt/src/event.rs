@@ -153,6 +153,83 @@ pub fn parse_usgs_feed(json_str: &str) -> anyhow::Result<Vec<SeismicEvent>> {
     Ok(events)
 }
 
+#[derive(Deserialize)]
+struct AfadEventRaw {
+    #[serde(rename = "eventID")]
+    event_id: serde_json::Value,
+    magnitude: serde_json::Value,
+    latitude: serde_json::Value,
+    longitude: serde_json::Value,
+    depth: Option<serde_json::Value>,
+    location: Option<String>,
+    date: Option<String>,
+}
+
+fn json_val_to_f64(v: &serde_json::Value) -> Option<f64> {
+    match v {
+        serde_json::Value::Number(n) => n.as_f64(),
+        serde_json::Value::String(s) => s.trim().parse::<f64>().ok(),
+        _ => None,
+    }
+}
+
+impl SeismicEvent {
+    /// Parse official T.C. AFAD Earthquake API v2 JSON array into normalized `SeismicEvent` records.
+    pub fn from_afad_json(raw: &str) -> anyhow::Result<Vec<Self>> {
+        let rows: Vec<AfadEventRaw> = serde_json::from_str(raw)?;
+        let mut events = Vec::with_capacity(rows.len());
+
+        for r in rows {
+            let mag = match json_val_to_f64(&r.magnitude) {
+                Some(m) if m.is_finite() => m,
+                _ => continue,
+            };
+            let lat = match json_val_to_f64(&r.latitude) {
+                Some(v) if v.is_finite() => v,
+                _ => continue,
+            };
+            let lon = match json_val_to_f64(&r.longitude) {
+                Some(v) if v.is_finite() => v,
+                _ => continue,
+            };
+            let depth_km = r
+                .depth
+                .as_ref()
+                .and_then(json_val_to_f64)
+                .filter(|d| d.is_finite())
+                .map(|d| d.abs().max(1.0))
+                .unwrap_or(10.0);
+
+            let id_str = match r.event_id {
+                serde_json::Value::String(s) => format!("AFAD_{s}"),
+                serde_json::Value::Number(n) => format!("AFAD_{n}"),
+                other => format!("AFAD_{other}"),
+            };
+
+            let location_name = r.location.unwrap_or_else(|| "Türkiye / AFAD".to_string());
+            let event_time = r
+                .date
+                .map(|d| if d.ends_with('Z') { d } else { format!("{d}Z") })
+                .unwrap_or_else(|| chrono::Utc::now().to_rfc3339());
+
+            let strike_slip = (35.0..=42.5).contains(&lat) && (25.5..=45.0).contains(&lon);
+
+            events.push(Self {
+                id: id_str,
+                event_time,
+                magnitude: mag,
+                depth_km,
+                lat,
+                lon,
+                location_name,
+                strike_slip,
+            });
+        }
+
+        Ok(events)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,5 +272,27 @@ mod tests {
         let rld = ev.estimated_rupture_length_km();
         // Wells & Coppersmith M7.8 yields ~184 km rupture
         assert!(rld > 120.0 && rld < 250.0);
+    }
+
+    #[test]
+    fn test_parse_afad_json() {
+        let sample_afad = r#"[
+            {
+                "eventID": "734442",
+                "location": "Van Gölü - Gevaş (Van)",
+                "latitude": "38.48533",
+                "longitude": "42.93383",
+                "depth": "13.61",
+                "type": "MW",
+                "magnitude": "4.3",
+                "date": "2026-11-17T15:57:45"
+            }
+        ]"#;
+        let events = SeismicEvent::from_afad_json(sample_afad).expect("failed to parse AFAD JSON");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].id, "AFAD_734442");
+        assert!((events[0].magnitude - 4.3).abs() < 1e-6);
+        assert!((events[0].lat - 38.48533).abs() < 1e-5);
+        assert!(events[0].strike_slip);
     }
 }

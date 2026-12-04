@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback, lazy, Suspense } from 'react';
 import maplibregl, {
   Map as MapLibreMap,
   NavigationControl,
@@ -10,34 +10,80 @@ import { Header } from './components/Header';
 import { MetricsPanel } from './components/MetricsPanel';
 import { LayerControls } from './components/LayerControls';
 import { ScenarioSelector } from './components/ScenarioSelector';
-import { CustomSimulationModal } from './components/CustomSimulationModal';
-import { ResponseSpectrumModal } from './components/ResponseSpectrumModal';
 import { Legend } from './components/Legend';
-import { BuildingDossierModal } from './components/BuildingDossierModal';
-import { ExecutiveReportModal } from './components/ExecutiveReportModal';
-import { BuildingInventoryDrawer } from './components/BuildingInventoryDrawer';
 import { GisToolbox, GisToolMode } from './components/GisToolbox';
-import { TransectProfileModal } from './components/TransectProfileModal';
-import { BoreholeModal } from './components/BoreholeModal';
-import { WavePropagationPlayer } from './components/WavePropagationPlayer';
-import { EvacuationRouteDrawer } from './components/EvacuationRouteDrawer';
-import { LiveSeismicDrawer } from './components/LiveSeismicDrawer';
-import { ExportDataModal } from './components/ExportDataModal';
-import { ScenarioCompareModal } from './components/ScenarioCompareModal';
-import { DebrisLogisticsModal } from './components/DebrisLogisticsModal';
-import { SecondaryHazardsModal } from './components/SecondaryHazardsModal';
-import { CinematicTourWidget } from './components/CinematicTourWidget';
-import { RetrofitModal } from './components/RetrofitModal';
-import { SoilRemediationModal } from './components/SoilRemediationModal';
-import { UsarCommanderModal } from './components/UsarCommanderModal';
-import { ShmSensorsModal } from './components/ShmSensorsModal';
-import { StratigraphyModal } from './components/StratigraphyModal';
-import { ShelterAllocationModal } from './components/ShelterAllocationModal';
-import {
-  PRESET_SCENARIOS,
-  loadScenarioData,
-  checkApiHealth,
-} from './services/api';
+
+const CustomSimulationModal = lazy(() =>
+  import('./components/CustomSimulationModal').then((m) => ({ default: m.CustomSimulationModal }))
+);
+const ResponseSpectrumModal = lazy(() =>
+  import('./components/ResponseSpectrumModal').then((m) => ({ default: m.ResponseSpectrumModal }))
+);
+const BuildingDossierModal = lazy(() =>
+  import('./components/BuildingDossierModal').then((m) => ({ default: m.BuildingDossierModal }))
+);
+const ExecutiveReportModal = lazy(() =>
+  import('./components/ExecutiveReportModal').then((m) => ({ default: m.ExecutiveReportModal }))
+);
+const BuildingInventoryDrawer = lazy(() =>
+  import('./components/BuildingInventoryDrawer').then((m) => ({
+    default: m.BuildingInventoryDrawer,
+  }))
+);
+const TransectProfileModal = lazy(() =>
+  import('./components/TransectProfileModal').then((m) => ({ default: m.TransectProfileModal }))
+);
+const BoreholeModal = lazy(() =>
+  import('./components/BoreholeModal').then((m) => ({ default: m.BoreholeModal }))
+);
+const WavePropagationPlayer = lazy(() =>
+  import('./components/WavePropagationPlayer').then((m) => ({ default: m.WavePropagationPlayer }))
+);
+const EvacuationRouteDrawer = lazy(() =>
+  import('./components/EvacuationRouteDrawer').then((m) => ({ default: m.EvacuationRouteDrawer }))
+);
+const LiveSeismicDrawer = lazy(() =>
+  import('./components/LiveSeismicDrawer').then((m) => ({ default: m.LiveSeismicDrawer }))
+);
+const ExportDataModal = lazy(() =>
+  import('./components/ExportDataModal').then((m) => ({ default: m.ExportDataModal }))
+);
+const ScenarioCompareModal = lazy(() =>
+  import('./components/ScenarioCompareModal').then((m) => ({ default: m.ScenarioCompareModal }))
+);
+const DebrisLogisticsModal = lazy(() =>
+  import('./components/DebrisLogisticsModal').then((m) => ({ default: m.DebrisLogisticsModal }))
+);
+const SecondaryHazardsModal = lazy(() =>
+  import('./components/SecondaryHazardsModal').then((m) => ({ default: m.SecondaryHazardsModal }))
+);
+const CinematicTourWidget = lazy(() =>
+  import('./components/CinematicTourWidget').then((m) => ({ default: m.CinematicTourWidget }))
+);
+const RetrofitModal = lazy(() =>
+  import('./components/RetrofitModal').then((m) => ({ default: m.RetrofitModal }))
+);
+const SoilRemediationModal = lazy(() =>
+  import('./components/SoilRemediationModal').then((m) => ({ default: m.SoilRemediationModal }))
+);
+const UsarCommanderModal = lazy(() =>
+  import('./components/UsarCommanderModal').then((m) => ({ default: m.UsarCommanderModal }))
+);
+const ShmSensorsModal = lazy(() =>
+  import('./components/ShmSensorsModal').then((m) => ({ default: m.ShmSensorsModal }))
+);
+const StratigraphyModal = lazy(() =>
+  import('./components/StratigraphyModal').then((m) => ({ default: m.StratigraphyModal }))
+);
+const ShelterAllocationModal = lazy(() =>
+  import('./components/ShelterAllocationModal').then((m) => ({ default: m.ShelterAllocationModal }))
+);
+const FieldInspectionModal = lazy(() =>
+  import('./components/FieldInspectionModal').then((m) => ({ default: m.FieldInspectionModal }))
+);
+const ValidationModal = lazy(() =>
+  import('./components/ValidationModal').then((m) => ({ default: m.ValidationModal }))
+);
 import {
   EarthquakeScenario,
   HazardMetrics,
@@ -46,13 +92,37 @@ import {
   BuildingInventoryItem,
   WavePropagationState,
   LiveSeismicEvent,
+  DataProvenanceResponse,
+  RealEvacuationRouteResponse,
+  CityScaleState,
+  PinnedScenarioSnapshot,
+  AftershockSequenceResponse,
 } from './types';
 import {
+  PRESET_SCENARIOS,
+  loadScenarioData,
+  fetchDataProvenance,
+  fetchRealEvacuationRoute,
+  fetchCityBuildingDetail,
+  fetchCityOpsLayer,
+  isTauriDesktop,
+  resolveLocalDemTileUrl,
+  resolveTileUrlTemplate,
+  runAftershockSequence,
+  subscribeApiErrors,
+} from './services/api';
+import { computeScenarioDelta, escapeHtml } from './utils/structural';
+import { PROVENANCE_META, renderOriginBadgeHtml } from './utils/provenance';
+import {
+  AlertCircle,
   Building,
   Activity,
   Compass,
   Download,
   TrendingUp,
+  X,
+  Zap,
+  Pin,
 } from 'lucide-react';
 import { COMPREHENSIVE_BASEMAP_STYLE, BasemapMode } from './services/basemaps';
 import { BasemapSwitcher } from './components/BasemapSwitcher';
@@ -113,7 +183,11 @@ export const App: React.FC = () => {
 
   // Application State
   const [activeScenario, setActiveScenario] = useState<EarthquakeScenario>(PRESET_SCENARIOS[0]);
-  const [basemapMode, setBasemapMode] = useState<BasemapMode>('hybrid');
+  const [basemapMode, setBasemapMode] = useState<BasemapMode>(() =>
+    isTauriDesktop() || (typeof navigator !== 'undefined' && !navigator.onLine)
+      ? 'offline'
+      : 'hybrid'
+  );
   const [isLiveApi, setIsLiveApi] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [metrics, setMetrics] = useState<HazardMetrics | null>(null);
@@ -139,6 +213,19 @@ export const App: React.FC = () => {
   const [isShmModalOpen, setIsShmModalOpen] = useState<boolean>(false);
   const [isStratigraphyModalOpen, setIsStratigraphyModalOpen] = useState<boolean>(false);
   const [isShelterModalOpen, setIsShelterModalOpen] = useState<boolean>(false);
+  const [isFieldInspectionOpen, setIsFieldInspectionOpen] = useState<boolean>(false);
+  const [isValidationModalOpen, setIsValidationModalOpen] = useState<boolean>(false);
+  const [apiErrorToast, setApiErrorToast] = useState<string | null>(null);
+  const [wave3Overlay, setWave3Overlay] = useState<{
+    title: string;
+    kind: string;
+    count: number;
+  } | null>(null);
+  const [dataProvenance, setDataProvenance] = useState<DataProvenanceResponse | null>(null);
+  const [cityScaleState, setCityScaleState] = useState<CityScaleState | null>(null);
+  const [pinnedScenario, setPinnedScenario] = useState<PinnedScenarioSnapshot | null>(null);
+  const [aftershockInfo, setAftershockInfo] = useState<AftershockSequenceResponse | null>(null);
+  const [isRunningAftershock, setIsRunningAftershock] = useState<boolean>(false);
 
   // Selected Entities
   const [selectedBuilding, setSelectedBuilding] = useState<BuildingInventoryItem | null>(null);
@@ -147,8 +234,26 @@ export const App: React.FC = () => {
 
   // GIS Measurement Tool State
   const [gisToolMode, setGisToolMode] = useState<GisToolMode>('none');
+  const gisToolModeRef = useRef<GisToolMode>('none');
   const [measureCoords, setMeasureCoords] = useState<Array<[number, number]>>([]);
   const [measureResult, setMeasureResult] = useState<string | null>(null);
+
+  useEffect(() => {
+    gisToolModeRef.current = gisToolMode;
+  }, [gisToolMode]);
+
+  useEffect(() => {
+    let dismissTimer: number | undefined;
+    const unsub = subscribeApiErrors((msg) => {
+      setApiErrorToast(msg);
+      if (dismissTimer) window.clearTimeout(dismissTimer);
+      dismissTimer = window.setTimeout(() => setApiErrorToast(null), 6000);
+    });
+    return () => {
+      unsub();
+      if (dismissTimer) window.clearTimeout(dismissTimer);
+    };
+  }, []);
 
   const [spectrumData, setSpectrumData] = useState<{
     title: string;
@@ -178,31 +283,70 @@ export const App: React.FC = () => {
     utilities: true,
     usarOperations: true,
     shmSensors: true,
+    opsRoadBlockage: false,
+    opsIsolatedZones: false,
+    opsSarSectors: false,
+    opsShelters: false,
   });
+
+  const activeRegion: 'antakya' | 'istanbul' =
+    cityScaleState?.region ??
+    activeScenario.region ??
+    (activeScenario.id === 'marmara' ? 'istanbul' : 'antakya');
 
   const currentDataRef = useRef<{
     shakeMap?: GeoJSON.FeatureCollection;
     insarDpm?: GeoJSON.FeatureCollection;
   }>({});
 
-  // Global callbacks for popup clicks
+  const buildingsListRef = useRef<BuildingInventoryItem[]>(buildingsList);
+  const cityScaleStateRef = useRef<CityScaleState | null>(cityScaleState);
+  const maxPgaRef = useRef<number>(metrics?.maxPga ?? 1.05);
+  const isLiveApiRef = useRef<boolean>(isLiveApi);
+  const wave3OverlayKindRef = useRef<string | null>(null);
+
   useEffect(() => {
-    (window as any).openBuildingDossierById = (buildingId: string) => {
-      const match = buildingsList.find((b) => b.id === buildingId);
-      if (match) {
-        if (popupRef.current) popupRef.current.remove();
-        setSelectedBuilding(match);
-      }
-    };
-    (window as any).openBoreholeById = (bhId: string) => {
-      if (popupRef.current) popupRef.current.remove();
-      setSelectedBoreholeId(bhId);
-    };
-    return () => {
-      delete (window as any).openBuildingDossierById;
-      delete (window as any).openBoreholeById;
-    };
+    buildingsListRef.current = buildingsList;
   }, [buildingsList]);
+
+  useEffect(() => {
+    cityScaleStateRef.current = cityScaleState;
+  }, [cityScaleState]);
+
+  useEffect(() => {
+    maxPgaRef.current = metrics?.maxPga ?? 1.05;
+  }, [metrics?.maxPga]);
+
+  useEffect(() => {
+    isLiveApiRef.current = isLiveApi;
+  }, [isLiveApi]);
+
+  useEffect(() => {
+    wave3OverlayKindRef.current = wave3Overlay?.kind ?? null;
+  }, [wave3Overlay]);
+
+  const openBuildingDossierById = useCallback(async (buildingId: string) => {
+    const match = buildingsListRef.current.find((b) => b.id === buildingId);
+    if (match) {
+      if (popupRef.current) popupRef.current.remove();
+      setSelectedBuilding(match);
+      return;
+    }
+    const cs = cityScaleStateRef.current;
+    if (cs) {
+      const remote = await fetchCityBuildingDetail(cs.region, buildingId, cs.scenarioId);
+      if (remote) {
+        if (popupRef.current) popupRef.current.remove();
+        setSelectedBuilding(remote);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchDataProvenance().then((prov) => {
+      if (prov) setDataProvenance(prov);
+    });
+  }, []);
 
   // Layer toggling
   const handleToggleLayer = (key: keyof LayerVisibility) => {
@@ -227,6 +371,10 @@ export const App: React.FC = () => {
       utilities: enable,
       usarOperations: enable,
       shmSensors: enable,
+      opsRoadBlockage: enable,
+      opsIsolatedZones: enable,
+      opsSarSectors: enable,
+      opsShelters: enable,
     };
     setLayersVisibility(updated);
     applyLayerVisibility(updated);
@@ -243,10 +391,13 @@ export const App: React.FC = () => {
       }
     };
 
+    const hasMvtSource = Boolean(map.getSource('buildings-mvt-source'));
     setVis('shakemap-points', vis.shakemap);
     setVis('shakemap-labels', vis.shakemap);
     setVis('insar-fill', vis.insar);
-    setVis('buildings-3d', vis.buildings3d);
+    setVis('buildings-3d', vis.buildings3d && !hasMvtSource);
+    setVis('buildings-mvt-3d', vis.buildings3d && hasMvtSource);
+    setVis('buildings-overview-fill', vis.buildings3d && hasMvtSource);
     setVis('isochrones-fill', vis.isochrones);
     setVis('isochrones-line', vis.isochrones);
     setVis('faults-line', vis.faults);
@@ -268,6 +419,13 @@ export const App: React.FC = () => {
     setVis('shm-sensors-glow', vis.shmSensors ?? true);
     setVis('shm-sensors-circle', vis.shmSensors ?? true);
     setVis('shm-sensors-labels', vis.shmSensors ?? true);
+    setVis('ops-road-blockage-line', vis.opsRoadBlockage ?? false);
+    setVis('ops-isolated-zones-fill', vis.opsIsolatedZones ?? false);
+    setVis('ops-isolated-zones-line', vis.opsIsolatedZones ?? false);
+    setVis('ops-sar-sectors-fill', vis.opsSarSectors ?? false);
+    setVis('ops-sar-sectors-line', vis.opsSarSectors ?? false);
+    setVis('ops-shelters-circle', vis.opsShelters ?? false);
+    setVis('ops-shelters-labels', vis.opsShelters ?? false);
   };
 
   // Populate data into MapLibre
@@ -317,15 +475,119 @@ export const App: React.FC = () => {
     []
   );
 
+  const syncCityVectorTiles = useCallback(
+    (cityScale: CityScaleState | null, visible: boolean) => {
+      const map = mapRef.current;
+      if (!map) return;
+
+      for (const layerId of ['buildings-mvt-3d', 'buildings-overview-fill']) {
+        if (map.getLayer(layerId)) {
+          map.removeLayer(layerId);
+        }
+      }
+      if (map.getSource('buildings-mvt-source')) {
+        map.removeSource('buildings-mvt-source');
+      }
+
+      if (!cityScale) {
+        if (map.getLayer('buildings-3d')) {
+          map.setLayoutProperty('buildings-3d', 'visibility', visible ? 'visible' : 'none');
+        }
+        return;
+      }
+
+      if (map.getLayer('buildings-3d')) {
+        map.setLayoutProperty('buildings-3d', 'visibility', 'none');
+      }
+
+      const beforeId = map.getLayer('critical-facilities-glow')
+        ? 'critical-facilities-glow'
+        : undefined;
+
+      map.addSource('buildings-mvt-source', {
+        type: 'vector',
+        tiles: [cityScale.tileUrlTemplate],
+        minzoom: 8,
+        maxzoom: 16,
+      });
+
+      map.addLayer(
+        {
+          id: 'buildings-overview-fill',
+          type: 'fill',
+          source: 'buildings-mvt-source',
+          'source-layer': 'buildings_overview',
+          maxzoom: 13.5,
+          layout: {
+            visibility: visible ? 'visible' : 'none',
+          },
+          paint: {
+            'fill-color': [
+              'interpolate',
+              ['linear'],
+              ['coalesce', ['get', 'collapse_rate'], 0],
+              0.0,
+              '#10b981',
+              0.12,
+              '#eab308',
+              0.3,
+              '#f97316',
+              0.55,
+              '#ef4444',
+            ],
+            'fill-opacity': 0.62,
+          },
+        },
+        beforeId
+      );
+
+      map.addLayer(
+        {
+          id: 'buildings-mvt-3d',
+          type: 'fill-extrusion',
+          source: 'buildings-mvt-source',
+          'source-layer': 'buildings',
+          minzoom: 13,
+          layout: {
+            visibility: visible ? 'visible' : 'none',
+          },
+          paint: {
+            'fill-extrusion-color': [
+              'match',
+              ['get', 'damage_grade'],
+              4,
+              '#ef4444',
+              3,
+              '#f97316',
+              2,
+              '#eab308',
+              1,
+              '#10b981',
+              '#38bdf8',
+            ],
+            'fill-extrusion-height': ['coalesce', ['get', 'height'], 9],
+            'fill-extrusion-base': 0,
+            'fill-extrusion-opacity': 0.9,
+          },
+        },
+        beforeId
+      );
+    },
+    []
+  );
+
   // Load Scenario Data
   const runScenario = useCallback(
     async (scenario: EarthquakeScenario, customPga?: number) => {
       setLoading(true);
+      setAftershockInfo(null);
       try {
         const result = await loadScenarioData(scenario, customPga);
         setMetrics(result.metrics);
         setIsLiveApi(result.isLiveApi);
         setBuildingsList(result.buildingList);
+        setCityScaleState(result.cityScale);
+        syncCityVectorTiles(result.cityScale, true);
 
         updateMapData({
           shakeMap: result.shakeMap,
@@ -347,27 +609,54 @@ export const App: React.FC = () => {
         setLoading(false);
       }
     },
-    [updateMapData]
+    [updateMapData, syncCityVectorTiles]
   );
 
-  const handleBasemapChange = useCallback((mode: BasemapMode) => {
-    setBasemapMode(mode);
-    const map = mapRef.current;
-    if (!map) return;
+  const basemapModeRef = useRef<BasemapMode>(basemapMode);
+  basemapModeRef.current = basemapMode;
+
+  const applyBasemapLayers = useCallback((map: MapLibreMap, mode: BasemapMode) => {
     try {
-      map.setLayoutProperty('layer-base-dark', 'visibility', mode === 'dark' ? 'visible' : 'none');
-      map.setLayoutProperty('layer-base-topo', 'visibility', mode === 'topo' ? 'visible' : 'none');
-      map.setLayoutProperty(
-        'layer-base-satellite',
-        'visibility',
-        mode === 'satellite' || mode === 'hybrid' ? 'visible' : 'none'
-      );
-      map.setLayoutProperty('layer-base-roads', 'visibility', mode === 'hybrid' ? 'visible' : 'none');
-      map.setLayoutProperty('layer-base-labels', 'visibility', mode === 'hybrid' ? 'visible' : 'none');
+      if (map.getLayer('layer-base-dark')) {
+        map.setLayoutProperty('layer-base-dark', 'visibility', mode === 'dark' ? 'visible' : 'none');
+      }
+      if (map.getLayer('layer-base-topo')) {
+        map.setLayoutProperty('layer-base-topo', 'visibility', mode === 'topo' ? 'visible' : 'none');
+      }
+      if (map.getLayer('layer-base-satellite')) {
+        map.setLayoutProperty(
+          'layer-base-satellite',
+          'visibility',
+          mode === 'satellite' || mode === 'hybrid' ? 'visible' : 'none'
+        );
+      }
+      if (map.getLayer('layer-base-roads')) {
+        map.setLayoutProperty('layer-base-roads', 'visibility', mode === 'hybrid' ? 'visible' : 'none');
+      }
+      if (map.getLayer('layer-base-labels')) {
+        map.setLayoutProperty('layer-base-labels', 'visibility', mode === 'hybrid' ? 'visible' : 'none');
+      }
     } catch (err) {
       console.warn('Basemap layer toggle error', err);
     }
   }, []);
+
+  const handleBasemapChange = useCallback(
+    (mode: BasemapMode) => {
+      setBasemapMode(mode);
+      const map = mapRef.current;
+      if (map) {
+        applyBasemapLayers(map, mode);
+      }
+    },
+    [applyBasemapLayers]
+  );
+
+  useEffect(() => {
+    const onOffline = () => handleBasemapChange('offline');
+    window.addEventListener('offline', onOffline);
+    return () => window.removeEventListener('offline', onOffline);
+  }, [handleBasemapChange]);
 
   // Update measurement graphics
   useEffect(() => {
@@ -429,6 +718,21 @@ export const App: React.FC = () => {
       } else {
         setMeasureResult(`${measureCoords.length} / 3 nokta (en az 3 köşe gerekli)`);
       }
+    } else if (gisToolMode === 'fault') {
+      if (measureCoords.length >= 2) {
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: measureCoords },
+          properties: { kind: 'custom_fault' },
+        });
+        let totalDist = 0;
+        for (let i = 0; i < measureCoords.length - 1; i++) {
+          totalDist += computeDistanceMeters(measureCoords[i], measureCoords[i + 1]);
+        }
+        setMeasureResult(`Fay İzi: ${(totalDist / 1000).toFixed(2)} km (${measureCoords.length} nokta)`);
+      } else {
+        setMeasureResult(`${measureCoords.length} / 2 fay noktası seçin...`);
+      }
     }
 
     src.setData({ type: 'FeatureCollection', features });
@@ -470,68 +774,69 @@ export const App: React.FC = () => {
     src.setData({ type: 'FeatureCollection', features });
   }, []);
 
-  // Update Evacuation Route on map
+  // Update Real OSM Evacuation Route on map
   const handleApplyEvacuationRoute = useCallback(
-    (params: { originId: string; destId: string; debrisCleared: boolean }) => {
+    async (params: {
+      originId: string;
+      destId: string;
+      debrisCleared: boolean;
+      originCoords: [number, number];
+      destCoords: [number, number];
+      routeResult: RealEvacuationRouteResponse | null;
+    }) => {
       const map = mapRef.current;
       if (!map) return;
       const src = map.getSource('evacuation-route-source') as maplibregl.GeoJSONSource | undefined;
       if (!src) return;
 
-      const originCoords: [number, number] =
-        params.originId === 'odabasi'
-          ? [36.148, 36.225]
-          : params.originId === 'kurtulus'
-          ? [36.163, 36.204]
-          : [36.154, 36.211];
+      const region: 'antakya' | 'istanbul' =
+        activeScenario.id === 'marmara' ? 'istanbul' : 'antakya';
 
-      const destCoords: [number, number] =
-        params.destId === 'park'
-          ? [36.155, 36.2005]
-          : params.destId === 'fuar'
-          ? [36.162, 36.228]
-          : [36.1428, 36.2165];
+      const res =
+        params.routeResult ||
+        (await fetchRealEvacuationRoute({
+          origin_lon: params.originCoords[0],
+          origin_lat: params.originCoords[1],
+          dest_lon: params.destCoords[0],
+          dest_lat: params.destCoords[1],
+          pga_g: metrics?.maxPga ?? 1.05,
+          debris_cleared: params.debrisCleared,
+          region,
+        }));
 
-      // Waypoints along Antakya street network
-      const mid1: [number, number] = [
-        (originCoords[0] + destCoords[0]) / 2 + (params.debrisCleared ? 0.0 : 0.004),
-        originCoords[1] + (destCoords[1] - originCoords[1]) * 0.4,
-      ];
-      const mid2: [number, number] = [
-        destCoords[0] + 0.002,
-        originCoords[1] + (destCoords[1] - originCoords[1]) * 0.75,
-      ];
-
-      const routeLine: Array<[number, number]> = [originCoords, mid1, mid2, destCoords];
-
-      const features: GeoJSON.Feature[] = [
-        {
-          type: 'Feature',
-          geometry: { type: 'LineString', coordinates: routeLine },
-          properties: { status: params.debrisCleared ? 'cleared' : 'detour' },
-        },
-      ];
-
-      // Obstacle marker if not cleared
-      if (!params.debrisCleared) {
+      const features: GeoJSON.Feature[] = [];
+      if (res) {
+        features.push(res.route_geojson);
+        if (!params.debrisCleared && res.blocked_segments_geojson?.features) {
+          features.push(...res.blocked_segments_geojson.features);
+        }
+      } else {
         features.push({
           type: 'Feature',
-          geometry: { type: 'Point', coordinates: [(originCoords[0] + destCoords[0]) / 2, (originCoords[1] + destCoords[1]) / 2] },
-          properties: { type: 'obstacle', label: 'Enkaz Nedeniyle Kapalı Aks' },
+          geometry: {
+            type: 'LineString',
+            coordinates: [params.originCoords, params.destCoords],
+          },
+          properties: {
+            feature_kind: 'evacuation_route',
+            status: params.debrisCleared ? 'cleared' : 'detour',
+          },
         });
       }
 
       src.setData({ type: 'FeatureCollection', features });
 
-      // Fly to route
       map.flyTo({
-        center: [(originCoords[0] + destCoords[0]) / 2, (originCoords[1] + destCoords[1]) / 2],
-        zoom: 14.2,
+        center: [
+          (params.originCoords[0] + params.destCoords[0]) / 2,
+          (params.originCoords[1] + params.destCoords[1]) / 2,
+        ],
+        zoom: 14.3,
         pitch: 50,
         speed: 1.2,
       });
     },
-    []
+    [activeScenario.id, metrics?.maxPga]
   );
 
   // Live Seismic Event Simulator Trigger
@@ -552,10 +857,21 @@ export const App: React.FC = () => {
           depthKm: ev.depth_km,
           epicenter: [ev.longitude, ev.latitude],
           faultMechanism: 'strike-slip',
-          description: `${ev.source} - ${ev.region}. Beklenen Antakya İvmesi: ${ev.expected_antakya_pga_g}g`,
+          description: `${ev.source} - ${ev.region}. Antakya Uzak Alan İvmesi: ${ev.expected_antakya_pga_g}g`,
         };
         setActiveScenario(customScen);
-        runScenario(customScen, ev.expected_antakya_pga_g);
+        runScenario(
+          customScen,
+          ev.distance_to_antakya_km > 80 ? undefined : ev.expected_antakya_pga_g
+        );
+      }
+      if (mapRef.current) {
+        mapRef.current.flyTo({
+          center: [ev.longitude, ev.latitude],
+          zoom: ev.distance_to_antakya_km > 80 ? 10.5 : 13.5,
+          pitch: 45,
+          speed: 1.25,
+        });
       }
       setIsLiveSeismicOpen(false);
     },
@@ -585,12 +901,16 @@ export const App: React.FC = () => {
     [runScenario]
   );
 
-  // Toggle 3D Terrain & Hillshading
+  // Toggle 3D Terrain & Hillshading using local offline 30m DEM Terrarium tiles
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     try {
-      if (map.getSource('terrain-dem-source')) {
+      const demSrc = map.getSource('terrain-dem-source') as
+        | (maplibregl.RasterDEMTileSource & { setTiles?: (tiles: string[]) => void })
+        | undefined;
+      if (demSrc) {
+        demSrc.setTiles?.([resolveLocalDemTileUrl(activeRegion)]);
         if (is3dTerrainActive) {
           (map as any).setTerrain({ source: 'terrain-dem-source', exaggeration: 1.5 });
           if (map.getLayer('terrain-hillshade')) {
@@ -606,7 +926,72 @@ export const App: React.FC = () => {
     } catch (e) {
       console.warn('Failed to toggle terrain:', e);
     }
-  }, [is3dTerrainActive]);
+  }, [is3dTerrainActive, activeRegion]);
+
+  // Fetch & sync live Modül B-E operational overlays whenever toggled on or scenario changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const specs: Array<{
+      enabled: boolean;
+      layerName: 'road_blockage' | 'isolated_zones' | 'sar_sectors' | 'shelters';
+      sourceId: string;
+    }> = [
+      {
+        enabled: Boolean(layersVisibility.opsRoadBlockage),
+        layerName: 'road_blockage',
+        sourceId: 'ops-road-blockage-source',
+      },
+      {
+        enabled: Boolean(layersVisibility.opsIsolatedZones),
+        layerName: 'isolated_zones',
+        sourceId: 'ops-isolated-zones-source',
+      },
+      {
+        enabled: Boolean(layersVisibility.opsSarSectors),
+        layerName: 'sar_sectors',
+        sourceId: 'ops-sar-sectors-source',
+      },
+      {
+        enabled: Boolean(layersVisibility.opsShelters),
+        layerName: 'shelters',
+        sourceId: 'ops-shelters-source',
+      },
+    ];
+
+    const anyEnabled = specs.some((s) => s.enabled);
+    if (!anyEnabled) return;
+
+    let cancelled = false;
+    specs.forEach((spec) => {
+      if (!spec.enabled) return;
+      const src = map.getSource(spec.sourceId) as maplibregl.GeoJSONSource | undefined;
+      if (!src) return;
+      fetchCityOpsLayer(
+        activeRegion,
+        spec.layerName,
+        activeScenario.magnitude,
+        activeScenario.occupancy ?? 'NIGHT'
+      ).then((geojson) => {
+        if (!cancelled) {
+          src.setData(geojson);
+        }
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    layersVisibility.opsRoadBlockage,
+    layersVisibility.opsIsolatedZones,
+    layersVisibility.opsSarSectors,
+    layersVisibility.opsShelters,
+    activeRegion,
+    activeScenario.magnitude,
+    activeScenario.occupancy,
+  ]);
 
   // Initialize MapLibre
   useEffect(() => {
@@ -770,57 +1155,75 @@ export const App: React.FC = () => {
         },
       });
 
-      // Interactive Click Popup for Buildings
-      map.on('click', 'buildings-3d', (e) => {
+      // Interactive Click Popup for Buildings (both GeoJSON fallback & MVT vector tiles)
+      const handleBuildingLayerClick = (e: maplibregl.MapLayerMouseEvent) => {
+        if (gisToolModeRef.current !== 'none') return;
         if (!e.features || e.features.length === 0) return;
         const feat = e.features[0];
-        const props = feat.properties as any;
+        const props = (feat.properties || {}) as Record<string, unknown>;
         const coordinates = e.lngLat;
 
+        const gradeLabel = String(props.damage_label || props.damage_grade || 'D0_None');
+        const collapseProb = Number(props.collapse_prob ?? props.p_collapse ?? 0);
         const gradeClass =
-          props.damage_grade === 'D4_Collapse'
+          gradeLabel === 'D4_Collapse'
             ? 'badge-catastrophic'
-            : props.damage_grade === 'D3_Extensive'
+            : gradeLabel === 'D3_Extensive'
             ? 'badge-severe'
-            : props.damage_grade === 'D2_Moderate'
+            : gradeLabel === 'D2_Moderate'
             ? 'badge-warning'
             : 'status-online';
 
+        const bldId = props.building_id ? `BLD_${String(props.building_id)}` : 'BLD_0001';
+        const areaText = props.footprint_area_m2
+          ? ` (${Math.round(Number(props.footprint_area_m2))} m²)`
+          : '';
+        const vs30Text = props.vs30_ms
+          ? `${Math.round(Number(props.vs30_ms))} m/s (${escapeHtml(props.soil_class || 'ZD')})`
+          : escapeHtml(props.soil_class || 'ZD');
+
+        const originBadge = renderOriginBadgeHtml(
+          isLiveApiRef.current ? 'model' : 'synthetic',
+          isLiveApiRef.current ? 'Overture/OSM + Rust ESRM20' : 'Çevrimdışı Sentetik Mod'
+        );
+
         const content = `
+          ${originBadge}
           <div class="popup-bld-header">
-            <span class="popup-bld-id font-bold text-amber-300">${props.building_name || props.building_id || 'Bina Ayak İzi'}</span>
-            <span class="hazard-badge ${gradeClass}">${props.damage_grade || 'Unknown'}</span>
+            <span class="popup-bld-id font-bold text-amber-300">${escapeHtml(props.building_name || `Bina #${props.building_id}` || 'Bina Ayak İzi')}</span>
+            <span class="hazard-badge ${gradeClass}">${escapeHtml(gradeLabel)}</span>
           </div>
           <div class="popup-row">
             <span>Hasar Modu:</span>
-            <span class="popup-val text-xs text-rose-300 font-semibold">${props.failure_mode || 'Ağır Hasar'}</span>
+            <span class="popup-val text-xs text-rose-300 font-semibold">${escapeHtml(props.primary_failure_mode || props.failure_mode || gradeLabel)}</span>
           </div>
           <div class="popup-row">
-            <span>Yapı Tipi:</span>
-            <span class="popup-val">${props.typology_label || props.typology || 'Betonarme Çerçeve'}</span>
+            <span>Yapı Tipi / Taban:</span>
+            <span class="popup-val">${escapeHtml(props.typology_label || props.typology || 'Betonarme Çerçeve')}${escapeHtml(areaText)}</span>
           </div>
           <div class="popup-row">
-            <span>Yükseklik:</span>
-            <span class="popup-val font-mono">${props.height}m (${props.floors} kat)</span>
+            <span>Yükseklik & Kat:</span>
+            <span class="popup-val font-mono">${escapeHtml(props.height ?? '--')}m (${escapeHtml(props.floors ?? '--')} kat)${props.osm_id ? ` • OSM #${escapeHtml(props.osm_id)}` : ''}</span>
           </div>
           <div class="popup-row">
-            <span>Nüfus:</span>
-            <span class="popup-val">${props.occupancy} kişi</span>
+            <span>Zemin Vs30 / LPI:</span>
+            <span class="popup-val font-mono text-teal-300">${vs30Text} • LPI ${escapeHtml(props.lpi ?? 0)}</span>
           </div>
           <div class="popup-row">
-            <span>Zemin İvmesi:</span>
-            <span class="popup-val font-mono text-cyan-300">${props.pga_g} g</span>
+            <span>Zemin İvmesi (PGA):</span>
+            <span class="popup-val font-mono text-cyan-300">${Number(props.pga_g ?? 0).toFixed(3)} g</span>
           </div>
           <div class="popup-row">
             <span>Göçme Riski:</span>
-            <span class="popup-val font-mono text-rose-400 font-bold">${((props.p_collapse || 0) * 100).toFixed(1)}%</span>
+            <span class="popup-val font-mono text-rose-400 font-bold">${(collapseProb * 100).toFixed(1)}%</span>
           </div>
           <div class="popup-row">
             <span>Tahmini Can Kaybı:</span>
-            <span class="popup-val font-mono text-red-500 font-bold">${props.estimated_fatalities}</span>
+            <span class="popup-val font-mono text-red-500 font-bold">${escapeHtml(props.estimated_fatalities ?? '--')}</span>
           </div>
           <button
-            onclick="window.openBuildingDossierById('${props.building_id}')"
+            type="button"
+            data-action="open-dossier"
             style="width: 100%; margin-top: 8px; padding: 6px 10px; background: #0891b2; color: #fff; font-size: 11px; font-weight: 700; border-radius: 6px; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;"
           >
             🔍 Detaylı Mühendislik Karnesi (TBDY-2018)
@@ -832,14 +1235,23 @@ export const App: React.FC = () => {
           .setLngLat(coordinates)
           .setHTML(content)
           .addTo(map);
-      });
+        popupRef.current
+          .getElement()
+          ?.querySelector('[data-action="open-dossier"]')
+          ?.addEventListener('click', () => {
+            void openBuildingDossierById(bldId);
+          });
+      };
 
-      map.on('mouseenter', 'buildings-3d', () => {
-        map.getCanvas().style.cursor = 'pointer';
-      });
-      map.on('mouseleave', 'buildings-3d', () => {
-        map.getCanvas().style.cursor = '';
-      });
+      for (const layerId of ['buildings-3d', 'buildings-mvt-3d']) {
+        map.on('click', layerId, handleBuildingLayerClick);
+        map.on('mouseenter', layerId, () => {
+          map.getCanvas().style.cursor = 'pointer';
+        });
+        map.on('mouseleave', layerId, () => {
+          map.getCanvas().style.cursor = '';
+        });
+      }
 
       // 5. Critical Infrastructure Facilities & Lifelines
       map.addSource('critical-facilities-source', {
@@ -907,26 +1319,33 @@ export const App: React.FC = () => {
 
       // Click on Critical Infrastructure
       map.on('click', 'critical-facilities-circle', (e) => {
+        if (gisToolModeRef.current !== 'none') return;
         if (!e.features || e.features.length === 0) return;
-        const props = e.features[0].properties as any;
+        const props = (e.features[0].properties || {}) as Record<string, unknown>;
         const coords = e.lngLat;
 
+        const originBadge = renderOriginBadgeHtml(
+          isLiveApiRef.current ? 'model' : 'synthetic',
+          isLiveApiRef.current ? 'Tesis Konumu + ASB14 Kesinti Modeli' : 'Çevrimdışı Örnek Tesis'
+        );
+
         const content = `
+          ${originBadge}
           <div class="popup-bld-header">
-            <span class="popup-bld-id text-cyan-300 font-bold">${props.name}</span>
-            <span class="hazard-badge ${props.badge_class}">${props.status_label}</span>
+            <span class="popup-bld-id text-cyan-300 font-bold">${escapeHtml(props.name)}</span>
+            <span class="hazard-badge ${escapeHtml(props.badge_class)}">${escapeHtml(props.status_label)}</span>
           </div>
           <div class="popup-row">
             <span>Tesis Tipi:</span>
-            <span class="popup-val uppercase font-semibold text-slate-200">${props.facility_type}</span>
+            <span class="popup-val uppercase font-semibold text-slate-200">${escapeHtml(props.facility_type)}</span>
           </div>
           <div class="popup-row">
             <span>Kapasite:</span>
-            <span class="popup-val font-mono text-cyan-400 font-bold">${props.capacity}</span>
+            <span class="popup-val font-mono text-cyan-400 font-bold">${escapeHtml(props.capacity)}</span>
           </div>
           <div class="popup-row">
             <span>Tasarım Standardı:</span>
-            <span class="popup-val">${props.seismic_design_code}</span>
+            <span class="popup-val">${escapeHtml(props.seismic_design_code)}</span>
           </div>
           <div class="popup-row">
             <span>Sismik İzolasyon:</span>
@@ -936,7 +1355,7 @@ export const App: React.FC = () => {
           </div>
           <div class="popup-row">
             <span>Kesinti Riski:</span>
-            <span class="popup-val font-mono text-rose-400 font-bold">${((props.disruption_probability || 0) * 100).toFixed(0)}%</span>
+            <span class="popup-val font-mono text-rose-400 font-bold">${((Number(props.disruption_probability) || 0) * 100).toFixed(0)}%</span>
           </div>
         `;
 
@@ -1031,22 +1450,25 @@ export const App: React.FC = () => {
 
       // Click on Utility Pipeline
       map.on('click', 'utilities-line', (e) => {
+        if (gisToolModeRef.current !== 'none') return;
         if (!e.features || e.features.length === 0) return;
-        const props = e.features[0].properties as any;
+        const props = (e.features[0].properties || {}) as Record<string, unknown>;
+        const safeColor = escapeHtml(props.color || '#38bdf8');
         const coords = e.lngLat;
         new Popup({ className: 'custom-popup', maxWidth: '300px' })
           .setLngLat(coords)
           .setHTML(
             `<div style="font-family: sans-serif; padding: 4px;">
-              <div style="font-size: 11px; font-weight: 800; color: ${props.color}; text-transform: uppercase;">
+              ${renderOriginBadgeHtml('synthetic', 'Parametrik Belediye Şebekesi (ALA-2001)')}
+              <div style="font-size: 11px; font-weight: 800; color: ${safeColor}; text-transform: uppercase;">
                 ${props.network_type === 'natural_gas' ? 'DOĞALGAZ ŞEBEKESİ' : 'İÇME SUYU İSALE HATTI'}
               </div>
-              <div style="font-size: 13px; font-weight: 700; color: #fff; margin: 2px 0 6px 0;">${props.name}</div>
+              <div style="font-size: 13px; font-weight: 700; color: #fff; margin: 2px 0 6px 0;">${escapeHtml(props.name)}</div>
               <div style="font-size: 11px; color: #94a3b8; line-height: 1.5;">
-                Malzeme: <b style="color: #cbd5e1;">${props.material} (Ø${props.diameter_mm}mm)</b><br/>
-                Uzunluk: <b style="color: #cbd5e1;">${props.length_km} km</b><br/>
-                Beklenen Kırılma: <b style="color: #ef4444;">${props.expected_breaks} kırık</b><br/>
-                Durum: <b style="color: ${props.color};">${props.operational_status}</b>
+                Malzeme: <b style="color: #cbd5e1;">${escapeHtml(props.material)} (Ø${escapeHtml(props.diameter_mm)}mm)</b><br/>
+                Uzunluk: <b style="color: #cbd5e1;">${escapeHtml(props.length_km)} km</b><br/>
+                Beklenen Kırılma: <b style="color: #ef4444;">${escapeHtml(props.expected_breaks)} kırık</b><br/>
+                Durum: <b style="color: ${safeColor};">${escapeHtml(props.operational_status)}</b>
               </div>
             </div>`
           )
@@ -1103,27 +1525,30 @@ export const App: React.FC = () => {
 
       // Click on USAR Operations Point
       map.on('click', 'usar-ops-circle', (e) => {
+        if (gisToolModeRef.current !== 'none') return;
         if (!e.features || e.features.length === 0) return;
-        const props = e.features[0].properties as any;
+        const props = (e.features[0].properties || {}) as Record<string, unknown>;
+        const safeMarkerColor = escapeHtml(props.marker_color || '#f87171');
         const coords = e.lngLat;
         new Popup({ className: 'custom-popup', maxWidth: '300px' })
           .setLngLat(coords)
           .setHTML(
             `<div style="font-family: sans-serif; padding: 4px;">
-              <div style="font-size: 11px; font-weight: 800; color: ${props.marker_color}; text-transform: uppercase;">
+              ${renderOriginBadgeHtml('synthetic', 'Simüle USAR & Akustik Tatbikat Verisi')}
+              <div style="font-size: 11px; font-weight: 800; color: ${safeMarkerColor}; text-transform: uppercase;">
                 ${props.type === 'ACOUSTIC_SIGNAL' ? '🚨 AKUSTİK GEOPHONE SES TESPİTİ' : '🏢 USAR SEKTÖR KOMUTA MERKEZİ'}
               </div>
-              <div style="font-size: 13px; font-weight: 700; color: #fff; margin: 2px 0 6px 0;">${props.name}</div>
+              <div style="font-size: 13px; font-weight: 700; color: #fff; margin: 2px 0 6px 0;">${escapeHtml(props.name)}</div>
               <div style="font-size: 11px; color: #94a3b8; line-height: 1.5;">
                 ${
                   props.type === 'ACOUSTIC_SIGNAL'
-                    ? `Enkaz Derinliği: <b style="color: #38bdf8;">${props.depth_m}m</b><br/>
-                       Sektör: <b style="color: #fff;">${props.sector}</b><br/>
+                    ? `Enkaz Derinliği: <b style="color: #38bdf8;">${escapeHtml(props.depth_m)}m</b><br/>
+                       Sektör: <b style="color: #fff;">${escapeHtml(props.sector)}</b><br/>
                        Durum: <b style="color: #34d399;">Canlı Sinyal Teyitli</b>`
-                    : `Öncelik: <b style="color: ${props.marker_color};">${props.priority}</b><br/>
-                       Yıkılan Bina: <b style="color: #f87171;">${props.collapsed_structures}</b><br/>
-                       Sağ Kurtarılan: <b style="color: #34d399;">${props.rescued_alive} kişi</b><br/>
-                       Sahadaki Vinç: <b style="color: #fbbf24;">${props.cranes} adet</b>`
+                    : `Öncelik: <b style="color: ${safeMarkerColor};">${escapeHtml(props.priority)}</b><br/>
+                       Yıkılan Bina: <b style="color: #f87171;">${escapeHtml(props.collapsed_structures)}</b><br/>
+                       Sağ Kurtarılan: <b style="color: #34d399;">${escapeHtml(props.rescued_alive)} kişi</b><br/>
+                       Sahadaki Vinç: <b style="color: #fbbf24;">${escapeHtml(props.cranes)} adet</b>`
                 }
               </div>
             </div>`
@@ -1181,24 +1606,27 @@ export const App: React.FC = () => {
 
       // Click on SHM Sensor
       map.on('click', 'shm-sensors-circle', (e) => {
+        if (gisToolModeRef.current !== 'none') return;
         if (!e.features || e.features.length === 0) return;
-        const props = e.features[0].properties as any;
+        const props = (e.features[0].properties || {}) as Record<string, unknown>;
+        const safeMarkerColor = escapeHtml(props.marker_color || '#38bdf8');
         const coords = e.lngLat;
         new Popup({ className: 'custom-popup', maxWidth: '320px' })
           .setLngLat(coords)
           .setHTML(
             `<div style="font-family: sans-serif; padding: 4px;">
-              <div style="font-size: 11px; font-weight: 800; color: ${props.marker_color}; text-transform: uppercase;">
+              ${renderOriginBadgeHtml('synthetic', 'Simüle SHM IoT İvmeölçer Telemetrisi')}
+              <div style="font-size: 11px; font-weight: 800; color: ${safeMarkerColor}; text-transform: uppercase;">
                 📶 SHM IOT İVMEÖLÇER İSTASYONU
               </div>
-              <div style="font-size: 13px; font-weight: 700; color: #fff; margin: 2px 0 6px 0;">${props.station_id}: ${props.name}</div>
+              <div style="font-size: 13px; font-weight: 700; color: #fff; margin: 2px 0 6px 0;">${escapeHtml(props.station_id)}: ${escapeHtml(props.name)}</div>
               <div style="font-size: 11px; color: #94a3b8; line-height: 1.5;">
-                Tip: <b style="color: #cbd5e1;">${props.structure_type} (${props.floors} Kat)</b><br/>
-                Güvenlik Etiketi: <b style="color: ${props.marker_color};">${props.status_tr}</b><br/>
-                Frekans Kayması: <b style="color: #fbbf24;">-${props.frequency_drop_pct}%</b> (${props.baseline_frequency_hz}Hz → ${props.current_frequency_hz}Hz)<br/>
-                Rijitlik Koruma: <b style="color: #38bdf8;">%${props.stiffness_retention_pct}</b><br/>
-                Çatı PFA / Zemin PGA: <b style="color: #fff;">${props.roof_pfa_g}g / ${props.ground_pga_g}g</b><br/>
-                Maksimum Öteleme (IDR): <b style="color: ${props.max_idr_pct >= 1.2 ? '#f87171' : '#34d399'};">%${props.max_idr_pct}</b>
+                Tip: <b style="color: #cbd5e1;">${escapeHtml(props.structure_type)} (${escapeHtml(props.floors)} Kat)</b><br/>
+                Güvenlik Etiketi: <b style="color: ${safeMarkerColor};">${escapeHtml(props.status_tr)}</b><br/>
+                Frekans Kayması: <b style="color: #fbbf24;">-${escapeHtml(props.frequency_drop_pct)}%</b> (${escapeHtml(props.baseline_frequency_hz)}Hz → ${escapeHtml(props.current_frequency_hz)}Hz)<br/>
+                Rijitlik Koruma: <b style="color: #38bdf8;">%${escapeHtml(props.stiffness_retention_pct)}</b><br/>
+                Çatı PFA / Zemin PGA: <b style="color: #fff;">${escapeHtml(props.roof_pfa_g)}g / ${escapeHtml(props.ground_pga_g)}g</b><br/>
+                Maksimum Öteleme (IDR): <b style="color: ${Number(props.max_idr_pct) >= 1.2 ? '#f87171' : '#34d399'};">%${escapeHtml(props.max_idr_pct)}</b>
               </div>
             </div>`
           )
@@ -1207,33 +1635,39 @@ export const App: React.FC = () => {
 
       // Click on Borehole
       map.on('click', 'boreholes-circle', (e) => {
+        if (gisToolModeRef.current !== 'none') return;
         if (!e.features || e.features.length === 0) return;
-        const props = e.features[0].properties as any;
+        const props = (e.features[0].properties || {}) as Record<string, unknown>;
         const coords = e.lngLat;
+        const bhId = String(props.borehole_id || '');
+
+        const originBadge = renderOriginBadgeHtml('synthetic', 'Parametrik Sondaj Logu (SK)');
 
         const content = `
+          ${originBadge}
           <div class="popup-bld-header">
-            <span class="popup-bld-id text-teal-300 font-bold">${props.borehole_id}: ${props.name}</span>
-            <span class="hazard-badge status-online">Zemin: ${props.tbdy_site_class}</span>
+            <span class="popup-bld-id text-teal-300 font-bold">${escapeHtml(bhId)}: ${escapeHtml(props.name)}</span>
+            <span class="hazard-badge status-online">Zemin: ${escapeHtml(props.tbdy_site_class)}</span>
           </div>
           <div class="popup-row">
             <span>Vs30 Dalgası Hızı:</span>
-            <span class="popup-val font-mono text-cyan-400 font-bold">${props.vs30_ms} m/s</span>
+            <span class="popup-val font-mono text-cyan-400 font-bold">${escapeHtml(props.vs30_ms)} m/s</span>
           </div>
           <div class="popup-row">
             <span>YASS (Yeraltı Suyu):</span>
-            <span class="popup-val font-mono text-teal-300">-${props.groundwater_table_m} m</span>
+            <span class="popup-val font-mono text-teal-300">-${escapeHtml(props.groundwater_table_m)} m</span>
           </div>
           <div class="popup-row">
             <span>Iwasaki LPI Skoru:</span>
-            <span class="popup-val font-mono text-rose-400 font-bold">${props.lpi_score}</span>
+            <span class="popup-val font-mono text-rose-400 font-bold">${escapeHtml(props.lpi_score)}</span>
           </div>
           <div class="popup-row">
             <span>Sıvılaşma Tehlikesi:</span>
-            <span class="popup-val text-xs text-amber-300">${props.lpi_hazard_category}</span>
+            <span class="popup-val text-xs text-amber-300">${escapeHtml(props.lpi_hazard_category)}</span>
           </div>
           <button
-            onclick="window.openBoreholeById('${props.borehole_id}')"
+            type="button"
+            data-action="open-borehole"
             style="width: 100%; margin-top: 8px; padding: 6px 10px; background: #0d9488; color: #fff; font-size: 11px; font-weight: 700; border-radius: 6px; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;"
           >
             🔍 Zemin Logu & Stratigrafiyi Aç
@@ -1245,6 +1679,13 @@ export const App: React.FC = () => {
           .setLngLat(coords)
           .setHTML(content)
           .addTo(map);
+        popupRef.current
+          .getElement()
+          ?.querySelector('[data-action="open-borehole"]')
+          ?.addEventListener('click', () => {
+            popupRef.current?.remove();
+            if (bhId) setSelectedBoreholeId(bhId);
+          });
       });
 
       // 7. 4D Seismic Wavefronts Source & Layers
@@ -1297,7 +1738,7 @@ export const App: React.FC = () => {
         id: 'evacuation-route-glow',
         type: 'line',
         source: 'evacuation-route-source',
-        filter: ['==', '$type', 'LineString'],
+        filter: ['all', ['==', '$type', 'LineString'], ['!=', ['get', 'feature_kind'], 'blocked_segment']],
         paint: {
           'line-color': '#10b981',
           'line-width': 8,
@@ -1310,10 +1751,23 @@ export const App: React.FC = () => {
         id: 'evacuation-route-line',
         type: 'line',
         source: 'evacuation-route-source',
-        filter: ['==', '$type', 'LineString'],
+        filter: ['all', ['==', '$type', 'LineString'], ['!=', ['get', 'feature_kind'], 'blocked_segment']],
         paint: {
           'line-color': '#34d399',
           'line-width': 4,
+        },
+      });
+
+      map.addLayer({
+        id: 'evacuation-blocked-lines',
+        type: 'line',
+        source: 'evacuation-route-source',
+        filter: ['==', ['get', 'feature_kind'], 'blocked_segment'],
+        paint: {
+          'line-color': '#ef4444',
+          'line-width': 3.5,
+          'line-dasharray': [2, 1.5],
+          'line-opacity': 0.85,
         },
       });
 
@@ -1330,11 +1784,11 @@ export const App: React.FC = () => {
         },
       });
 
-      // 3D Terrain DEM & Hillshade Source
+      // 3D Terrain DEM & Hillshade Source (Offline Local 30m Copernicus DEM Terrarium)
       try {
         map.addSource('terrain-dem-source', {
           type: 'raster-dem',
-          tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+          tiles: [resolveLocalDemTileUrl('antakya')],
           tileSize: 256,
           encoding: 'terrarium',
           maxzoom: 15,
@@ -1354,6 +1808,250 @@ export const App: React.FC = () => {
       } catch (err) {
         console.warn('Terrain DEM initialization deferred:', err);
       }
+
+      // Live Modül B-E Operational Map Overlays (starts hidden until toggled)
+      map.addSource('ops-isolated-zones-source', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+      map.addLayer({
+        id: 'ops-isolated-zones-fill',
+        type: 'fill',
+        source: 'ops-isolated-zones-source',
+        layout: { visibility: 'none' },
+        paint: {
+          'fill-color': 'rgba(168, 85, 247, 0.32)',
+          'fill-outline-color': '#c084fc',
+        },
+      });
+      map.addLayer({
+        id: 'ops-isolated-zones-line',
+        type: 'line',
+        source: 'ops-isolated-zones-source',
+        layout: { visibility: 'none' },
+        paint: {
+          'line-color': '#c084fc',
+          'line-width': 2.0,
+          'line-dasharray': [2, 1],
+        },
+      });
+
+      map.addSource('ops-sar-sectors-source', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+      map.addLayer({
+        id: 'ops-sar-sectors-fill',
+        type: 'fill',
+        source: 'ops-sar-sectors-source',
+        layout: { visibility: 'none' },
+        paint: {
+          'fill-color': [
+            'interpolate',
+            ['linear'],
+            ['coalesce', ['get', 'urgency_score'], 0],
+            0.0,
+            'rgba(245, 158, 11, 0.25)',
+            20.0,
+            'rgba(239, 68, 68, 0.55)',
+          ],
+          'fill-outline-color': '#f59e0b',
+        },
+      });
+      map.addLayer({
+        id: 'ops-sar-sectors-line',
+        type: 'line',
+        source: 'ops-sar-sectors-source',
+        layout: { visibility: 'none' },
+        paint: {
+          'line-color': '#fbbf24',
+          'line-width': 2.2,
+        },
+      });
+
+      map.addSource('ops-road-blockage-source', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+      map.addLayer({
+        id: 'ops-road-blockage-line',
+        type: 'line',
+        source: 'ops-road-blockage-source',
+        layout: { visibility: 'none' },
+        paint: {
+          'line-color': [
+            'interpolate',
+            ['linear'],
+            ['coalesce', ['get', 'p_fail'], 0.3],
+            0.3,
+            '#f97316',
+            0.65,
+            '#ef4444',
+          ],
+          'line-width': 3.5,
+          'line-opacity': 0.9,
+        },
+      });
+
+      map.addSource('ops-shelters-source', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+      map.addLayer({
+        id: 'ops-shelters-circle',
+        type: 'circle',
+        source: 'ops-shelters-source',
+        layout: { visibility: 'none' },
+        paint: {
+          'circle-radius': 8,
+          'circle-color': [
+            'interpolate',
+            ['linear'],
+            ['coalesce', ['get', 'occupancy_pct'], 0],
+            0,
+            '#10b981',
+            75,
+            '#f59e0b',
+            95,
+            '#ef4444',
+          ],
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#ffffff',
+        },
+      });
+      map.addLayer({
+        id: 'ops-shelters-labels',
+        type: 'symbol',
+        source: 'ops-shelters-source',
+        layout: {
+          visibility: 'none',
+          'text-field': ['get', 'name'],
+          'text-size': 10,
+          'text-offset': [0, 1.3],
+          'text-anchor': 'top',
+        },
+        paint: {
+          'text-color': '#6ee7b7',
+          'text-halo-color': '#0f172a',
+          'text-halo-width': 2.0,
+        },
+      });
+
+      map.on('click', 'ops-shelters-circle', (e) => {
+        if (gisToolModeRef.current !== 'none') return;
+        if (!e.features || e.features.length === 0) return;
+        const p = (e.features[0].properties || {}) as Record<string, unknown>;
+        new Popup({ className: 'custom-popup', maxWidth: '300px' })
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<div style="font-family: sans-serif; padding: 4px;">
+              ${renderOriginBadgeHtml(
+                isLiveApiRef.current ? 'model' : 'synthetic',
+                'Modül C Kapasite & Yerleşim Modeli'
+              )}
+              <div style="font-size: 11px; font-weight: 800; color: #34d399;">MODÜL C BARINMA ALANI</div>
+              <div style="font-size: 13px; font-weight: 700; color: #fff; margin: 2px 0 6px 0;">${escapeHtml(p.name)}</div>
+              <div style="font-size: 11px; color: #cbd5e1; line-height: 1.5;">
+                Yerleşen / Kapasite: <b>${escapeHtml(p.assigned_persons)} / ${escapeHtml(p.capacity_persons)}</b><br/>
+                Doluluk: <b>%${escapeHtml(p.occupancy_pct)}</b> • Durum: <b>${escapeHtml(p.status)}</b>
+              </div>
+            </div>`
+          )
+          .addTo(map);
+      });
+
+      map.on('click', 'ops-sar-sectors-fill', (e) => {
+        if (gisToolModeRef.current !== 'none') return;
+        if (!e.features || e.features.length === 0) return;
+        const p = (e.features[0].properties || {}) as Record<string, unknown>;
+        new Popup({ className: 'custom-popup', maxWidth: '300px' })
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<div style="font-family: sans-serif; padding: 4px;">
+              ${renderOriginBadgeHtml(
+                isLiveApiRef.current ? 'model' : 'synthetic',
+                'Modül D SAR Altın Saat Optimizasyonu'
+              )}
+              <div style="font-size: 11px; font-weight: 800; color: #fbbf24;">MODÜL D SAR SEKTÖR #${escapeHtml(p.priority_rank)}</div>
+              <div style="font-size: 11px; color: #cbd5e1; line-height: 1.5; margin-top: 4px;">
+                Tahmini Enkaz Altı: <b>${escapeHtml(p.trapped_persons_est)} kişi</b><br/>
+                Erişim Modu: <b>${escapeHtml(p.access_mode)}</b><br/>
+                Gereken Tim / Vinç: <b>${escapeHtml(p.required_heavy_teams)} tim / ${escapeHtml(p.required_cranes)} vinç</b>
+              </div>
+            </div>`
+          )
+          .addTo(map);
+      });
+
+      // Wave 3 Dynamic Overlay Layer (Validation error map, Tsunami, FFE, Landslide, Knapsack)
+      map.addSource('wave3-overlay-source', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+
+      map.addLayer({
+        id: 'wave3-overlay-fill',
+        type: 'fill',
+        source: 'wave3-overlay-source',
+        filter: ['==', '$type', 'Polygon'],
+        paint: {
+          'fill-color': ['coalesce', ['get', 'color'], '#f59e0b'],
+          'fill-opacity': 0.42,
+          'fill-outline-color': '#ffffff',
+        },
+      });
+
+      map.addLayer({
+        id: 'wave3-overlay-line',
+        type: 'line',
+        source: 'wave3-overlay-source',
+        filter: ['==', '$type', 'LineString'],
+        paint: {
+          'line-color': ['coalesce', ['get', 'color'], '#38bdf8'],
+          'line-width': 2.5,
+        },
+      });
+
+      map.addLayer({
+        id: 'wave3-overlay-circle',
+        type: 'circle',
+        source: 'wave3-overlay-source',
+        filter: ['==', '$type', 'Point'],
+        paint: {
+          'circle-radius': 8,
+          'circle-color': ['coalesce', ['get', 'color'], '#10b981'],
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#ffffff',
+          'circle-opacity': 0.9,
+        },
+      });
+
+      const handleWave3OverlayClick = (e: maplibregl.MapLayerMouseEvent) => {
+        if (gisToolModeRef.current !== 'none') return;
+        if (!e.features || e.features.length === 0) return;
+        const p = (e.features[0].properties || {}) as Record<string, unknown>;
+        const rows = Object.entries(p)
+          .slice(0, 6)
+          .map(([k, v]) => `<div>${escapeHtml(k)}: <b>${escapeHtml(v)}</b></div>`)
+          .join('');
+        const isValOverlay = wave3OverlayKindRef.current === 'validation';
+        const overlayBadge = renderOriginBadgeHtml(
+          isValOverlay ? 'measured' : isLiveApiRef.current ? 'model' : 'synthetic',
+          isValOverlay
+            ? 'Zenodo Saha Gözlemi + Model Kıyaslaması'
+            : 'Çoklu Tehlike / Güçlendirme Model Çıktısı'
+        );
+        if (popupRef.current) popupRef.current.remove();
+        popupRef.current = new Popup({ offset: 10, maxWidth: '280px' })
+          .setLngLat(e.lngLat)
+          .setHTML(`<div style="font-family:sans-serif;font-size:11px;line-height:1.5">${overlayBadge}${rows}</div>`)
+          .addTo(map);
+      };
+      map.on('click', 'wave3-overlay-fill', handleWave3OverlayClick);
+      map.on('click', 'wave3-overlay-line', handleWave3OverlayClick);
+      map.on('click', 'wave3-overlay-circle', handleWave3OverlayClick);
+
+      applyBasemapLayers(map, basemapModeRef.current);
 
       // 9. MTA Active Fault Lines
       map.addSource('faults-source', {
@@ -1414,6 +2112,112 @@ export const App: React.FC = () => {
         },
       });
 
+      map.on('click', 'stations-circles', (e) => {
+        if (gisToolModeRef.current !== 'none') return;
+        if (!e.features || e.features.length === 0) return;
+        const props = (e.features[0].properties || {}) as Record<string, unknown>;
+        const coords = e.lngLat;
+        const rawName = String(props.name || props.code || 'İstasyon');
+        const recPga = Number(props.pga_recorded_g || 0);
+        const originBadge = renderOriginBadgeHtml(
+          isLiveApiRef.current ? 'measured' : 'synthetic',
+          isLiveApiRef.current ? 'AFAD/KOERI USGS us6000jllz Kaydı' : 'Çevrimdışı Örnek İstasyon'
+        );
+
+        const content = `
+          ${originBadge}
+          <div class="popup-bld-header">
+            <span class="popup-bld-id text-cyan-300 font-bold">${escapeHtml(props.code || 'ST')} • ${escapeHtml(rawName)}</span>
+            <span class="hazard-badge status-online">${escapeHtml(props.network || 'AFAD')}</span>
+          </div>
+          <div class="popup-row">
+            <span>Kaydedilen PGA:</span>
+            <span class="popup-val font-mono text-rose-400 font-bold">${recPga.toFixed(3)} g</span>
+          </div>
+          <div class="popup-row">
+            <span>Kaydedilen PGV:</span>
+            <span class="popup-val font-mono text-amber-300">${Number(props.pgv_recorded_cms || 0).toFixed(1)} cm/s</span>
+          </div>
+          <div class="popup-row">
+            <span>Gözlenen Şiddet (MMI):</span>
+            <span class="popup-val font-mono text-white">${escapeHtml(props.mmi_observed ?? '--')}</span>
+          </div>
+          <div class="popup-row">
+            <span>İstasyon Vs30:</span>
+            <span class="popup-val font-mono text-teal-300">${escapeHtml(props.vs30_ms ?? 360)} m/s</span>
+          </div>
+          <button
+            type="button"
+            data-action="open-spectrum"
+            style="width: 100%; margin-top: 8px; padding: 6px 10px; background: #0891b2; color: #fff; font-size: 11px; font-weight: 700; border-radius: 6px; border: none; cursor: pointer;"
+          >
+            📈 İstasyon Tepki Spektrumu Sa(T)
+          </button>
+        `;
+        if (popupRef.current) popupRef.current.remove();
+        popupRef.current = new Popup({ offset: 12, maxWidth: '300px' })
+          .setLngLat(coords)
+          .setHTML(content)
+          .addTo(map);
+        popupRef.current
+          .getElement()
+          ?.querySelector('[data-action="open-spectrum"]')
+          ?.addEventListener('click', () => {
+            popupRef.current?.remove();
+            setSpectrumData({
+              title: rawName,
+              pga: recPga > 0 ? recPga : maxPgaRef.current,
+              highlightPeriod: 0.5,
+            });
+            setIsSpectrumModalOpen(true);
+          });
+      });
+
+      map.on('click', 'faults-line', (e) => {
+        if (gisToolModeRef.current !== 'none') return;
+        if (!e.features || e.features.length === 0) return;
+        const props = (e.features[0].properties || {}) as Record<string, unknown>;
+        const coords = e.lngLat;
+        const originBadge = renderOriginBadgeHtml(
+          isLiveApiRef.current ? 'measured' : 'synthetic',
+          isLiveApiRef.current ? 'GEM Harmonized / MTA Diri Fay Kataloğu' : 'Çevrimdışı Örnek Fay'
+        );
+
+        const content = `
+          ${originBadge}
+          <div class="popup-bld-header">
+            <span class="popup-bld-id text-rose-300 font-bold">${escapeHtml(props.name || 'Aktif Fay Segmenti')}</span>
+            <span class="hazard-badge badge-severe">GEM / MTA</span>
+          </div>
+          <div class="popup-row">
+            <span>Kırılma Mekanizması:</span>
+            <span class="popup-val text-slate-200">${escapeHtml(props.mechanism || 'Strike-Slip')}</span>
+          </div>
+          <div class="popup-row">
+            <span>Kayma Hızı:</span>
+            <span class="popup-val font-mono text-amber-300">${escapeHtml(props.slip_rate_mm_yr ?? '--')} mm/yıl</span>
+          </div>
+          <div class="popup-row">
+            <span>Segment Uzunluğu:</span>
+            <span class="popup-val font-mono text-cyan-300">${escapeHtml(props.length_km ?? '--')} km</span>
+          </div>
+          <div class="popup-row">
+            <span>Aktivite / Katalog:</span>
+            <span class="popup-val text-xs text-slate-300">${escapeHtml(props.last_rupture || 'Holocene')}</span>
+          </div>
+        `;
+        if (popupRef.current) popupRef.current.remove();
+        popupRef.current = new Popup({ offset: 12, maxWidth: '300px' })
+          .setLngLat(coords)
+          .setHTML(content)
+          .addTo(map);
+      });
+
+      map.on('mouseenter', 'stations-circles', () => { map.getCanvas().style.cursor = 'pointer'; });
+      map.on('mouseleave', 'stations-circles', () => { map.getCanvas().style.cursor = ''; });
+      map.on('mouseenter', 'faults-line', () => { map.getCanvas().style.cursor = 'pointer'; });
+      map.on('mouseleave', 'faults-line', () => { map.getCanvas().style.cursor = ''; });
+
       // 11. Soil Liquefaction Susceptibility
       map.addSource('liquefaction-source', {
         type: 'geojson',
@@ -1463,8 +2267,8 @@ export const App: React.FC = () => {
         source: 'measurement-source',
         filter: ['==', '$type', 'LineString'],
         paint: {
-          'line-color': '#06b6d4',
-          'line-width': 3,
+          'line-color': ['case', ['==', ['get', 'kind'], 'custom_fault'], '#f43f5e', '#06b6d4'],
+          'line-width': 3.5,
           'line-dasharray': [2, 1],
         },
       });
@@ -1484,7 +2288,7 @@ export const App: React.FC = () => {
 
       map.on('click', (e) => {
         setGisToolMode((currMode) => {
-          if (currMode === 'distance' || currMode === 'area') {
+          if (currMode === 'distance' || currMode === 'area' || currMode === 'fault') {
             const newPt: [number, number] = [e.lngLat.lng, e.lngLat.lat];
             setMeasureCoords((prev) => [...prev, newPt]);
           }
@@ -1501,7 +2305,7 @@ export const App: React.FC = () => {
       map.remove();
       mapRef.current = null;
     };
-  }, [runScenario]);
+  }, [runScenario, applyBasemapLayers]);
 
   // Handle Scenario Selection
   const handleSelectScenario = (id: string) => {
@@ -1535,6 +2339,14 @@ export const App: React.FC = () => {
           bearing: -5,
           speed: 1.2,
         });
+      } else if (id === 'marmara') {
+        mapRef.current.flyTo({
+          center: [28.877, 40.980],
+          zoom: 14.6,
+          pitch: 56,
+          bearing: -12,
+          speed: 1.2,
+        });
       }
     }
   };
@@ -1549,8 +2361,17 @@ export const App: React.FC = () => {
       depthKm: params.depthKm,
       epicenter: [params.epicenterLon, params.epicenterLat],
       faultMechanism: params.faultMechanism,
-      description: `Kullanıcı tanımlı senaryo (Derinlik ${params.depthKm}km, Vs30 ${params.vs30}m/s).`,
+      description: `Kullanıcı tanımlı senaryo (Bölge: ${(params.region ?? 'antakya').toUpperCase()}, Derinlik ${params.depthKm}km, Vs30 ${params.vs30}m/s).`,
       dateStr: 'Özel Simülasyon',
+      region: params.region,
+      fastMode: params.fastMode,
+      occupancy: params.occupancy,
+      useCsm: params.useCsm,
+      enableDirectivity: params.enableDirectivity,
+      topoSt: params.topoSt,
+      krigingPgaMultiplier: params.krigingPgaMultiplier,
+      lpiDefault: params.lpiDefault,
+      faultTrace: params.faultTrace,
     };
     setActiveScenario(customScenario);
     runScenario(customScenario);
@@ -1566,6 +2387,92 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleSimulateCustomFault = () => {
+    if (measureCoords.length < 2) return;
+    const avgLon = measureCoords.reduce((s, p) => s + p[0], 0) / measureCoords.length;
+    const avgLat = measureCoords.reduce((s, p) => s + p[1], 0) / measureCoords.length;
+    const customFaultScenario: EarthquakeScenario = {
+      id: 'custom',
+      name: `Özel Fay Kırılması (Mw ${activeScenario.magnitude.toFixed(1)})`,
+      shortName: `Özel Fay Mw ${activeScenario.magnitude.toFixed(1)}`,
+      magnitude: activeScenario.magnitude,
+      depthKm: activeScenario.depthKm,
+      epicenter: [avgLon, avgLat],
+      faultMechanism: activeScenario.faultMechanism,
+      description: `Haritadan çizilen ${measureCoords.length} noktalı fay kırılma senaryosu (Directivity aktif).`,
+      dateStr: 'Özel Fay İzi',
+      region: activeRegion,
+      fastMode: activeScenario.fastMode ?? true,
+      occupancy: activeScenario.occupancy ?? 'NIGHT',
+      enableDirectivity: true,
+      faultTrace: measureCoords,
+    };
+    setActiveScenario(customFaultScenario);
+    runScenario(customFaultScenario);
+    setGisToolMode('none');
+  };
+
+  const handleRunAftershock = async () => {
+    if (!cityScaleState || isRunningAftershock) return;
+    setIsRunningAftershock(true);
+    try {
+      const afterMag = Math.max(5.0, Number((activeScenario.magnitude - 1.0).toFixed(1)));
+      const res = await runAftershockSequence({
+        region: cityScaleState.region,
+        base_scenario_id: cityScaleState.scenarioId,
+        aftershock_mag: afterMag,
+        fault_trace: activeScenario.faultTrace,
+        occupancy: activeScenario.occupancy ?? 'NIGHT',
+        enable_directivity: true,
+      });
+      if (!res) return;
+      setAftershockInfo(res);
+      const nextState: CityScaleState = {
+        ...cityScaleState,
+        scenarioId: res.aftershock_scenario_id,
+        tileUrlTemplate: resolveTileUrlTemplate(
+          cityScaleState.region,
+          res.aftershock_scenario_id,
+          res.tile_url_template
+        ),
+        collapsedBuildings: Math.round(res.post_collapse_count),
+      };
+      setCityScaleState(nextState);
+      syncCityVectorTiles(nextState, layersVisibility.buildings3d);
+      setMetrics((prev) => {
+        if (!prev) return prev;
+        const nextCollapsed = Math.round(res.post_collapse_count);
+        const nextFatal = Math.round(prev.estimatedFatalities + res.incremental_fatalities);
+        return {
+          ...prev,
+          collapsedBuildings: nextCollapsed,
+          collapsedPercent:
+            prev.totalBuildings > 0
+              ? Number(((nextCollapsed / prev.totalBuildings) * 100).toFixed(1))
+              : prev.collapsedPercent,
+          estimatedFatalities: nextFatal,
+        };
+      });
+    } finally {
+      setIsRunningAftershock(false);
+    }
+  };
+
+  const handleTogglePinScenario = () => {
+    if (pinnedScenario) {
+      setPinnedScenario(null);
+      return;
+    }
+    if (!metrics) return;
+    setPinnedScenario({
+      label: activeScenario.shortName,
+      scenarioId: cityScaleState?.scenarioId ?? activeScenario.id,
+      collapsedBuildings: metrics.collapsedBuildings,
+      estimatedFatalities: metrics.estimatedFatalities,
+      maxPga: metrics.maxPga,
+    });
+  };
+
   const handleSelectBuildingFromInventory = (bld: BuildingInventoryItem) => {
     if (mapRef.current) {
       mapRef.current.flyTo({
@@ -1579,7 +2486,7 @@ export const App: React.FC = () => {
     setSelectedBuilding(bld);
   };
 
-  const handleCameraPreset = (preset: 'antakya-3d' | 'regional' | 'hospital') => {
+  const handleCameraPreset = (preset: 'antakya-3d' | 'istanbul-3d' | 'regional' | 'hospital') => {
     if (!mapRef.current) return;
     if (preset === 'antakya-3d') {
       mapRef.current.flyTo({
@@ -1587,6 +2494,14 @@ export const App: React.FC = () => {
         zoom: 14.5,
         pitch: 62,
         bearing: -25,
+        speed: 1.4,
+      });
+    } else if (preset === 'istanbul-3d') {
+      mapRef.current.flyTo({
+        center: [28.978, 41.008],
+        zoom: 14.5,
+        pitch: 55,
+        bearing: -15,
         speed: 1.4,
       });
     } else if (preset === 'regional') {
@@ -1623,6 +2538,57 @@ export const App: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
+  const handleShowWave3Overlay = (
+    geojson: GeoJSON.FeatureCollection,
+    title: string,
+    kind: string
+  ) => {
+    const map = mapRef.current;
+    if (!map) return;
+    const src = map.getSource('wave3-overlay-source') as maplibregl.GeoJSONSource | undefined;
+    if (src) {
+      src.setData(geojson);
+      setWave3Overlay({ title, kind, count: geojson.features?.length ?? 0 });
+      let minLon = Infinity;
+      let minLat = Infinity;
+      let maxLon = -Infinity;
+      let maxLat = -Infinity;
+      const expand = (pt: number[]) => {
+        if (pt.length < 2) return;
+        const [lon, lat] = pt;
+        if (lon < minLon) minLon = lon;
+        if (lon > maxLon) maxLon = lon;
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+      };
+      for (const feat of geojson.features || []) {
+        const g = feat.geometry;
+        if (!g) continue;
+        if (g.type === 'Point') expand(g.coordinates);
+        else if (g.type === 'LineString') g.coordinates.forEach(expand);
+        else if (g.type === 'Polygon') g.coordinates[0]?.forEach(expand);
+      }
+      if (Number.isFinite(minLon) && Number.isFinite(minLat)) {
+        map.fitBounds(
+          [
+            [minLon, minLat],
+            [maxLon, maxLat],
+          ],
+          { padding: 80, maxZoom: 14.5, duration: 900 }
+        );
+      }
+    }
+  };
+
+  const handleClearWave3Overlay = () => {
+    const map = mapRef.current;
+    const src = map?.getSource('wave3-overlay-source') as maplibregl.GeoJSONSource | undefined;
+    if (src) {
+      src.setData({ type: 'FeatureCollection', features: [] });
+    }
+    setWave3Overlay(null);
+  };
+
   return (
     <div className="app-container">
       {/* 1. Header Bar */}
@@ -1630,6 +2596,10 @@ export const App: React.FC = () => {
         currentCoordinates={currentCoords}
         isLiveApi={isLiveApi}
         activeScenarioName={activeScenario.name}
+        activeRegion={activeRegion}
+        provenance={dataProvenance}
+        onOpenCustomSim={() => setIsCustomModalOpen(true)}
+        onOpenValidation={() => setIsValidationModalOpen(true)}
         onOpenInventory={() => setIsInventoryDrawerOpen(true)}
         onOpenReport={() => setIsReportModalOpen(true)}
         onToggleGisTools={() => {
@@ -1655,10 +2625,92 @@ export const App: React.FC = () => {
         onOpenShm={() => setIsShmModalOpen(true)}
         onOpenStratigraphy={() => setIsStratigraphyModalOpen(true)}
         onOpenShelterAllocation={() => setIsShelterModalOpen(true)}
+        onOpenFieldInspection={() => setIsFieldInspectionOpen(true)}
       />
 
       {/* 2. Top-Center Live Metrics Panel */}
       <MetricsPanel metrics={metrics} loading={loading} />
+
+      {/* 2b. Compact Wave 3 Command Strip (Epistemic P16-P84, Scenario Delta Pin, 1-Click Artçı, Overlay Chip) */}
+      {(metrics || wave3Overlay) && (
+        <div className="fixed top-[178px] left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center gap-2 px-3 py-1 rounded-xl bg-slate-900/90 border border-slate-700/80 backdrop-blur-md shadow-xl text-[11px] text-slate-200 max-w-[95vw]">
+          {metrics && metrics.collapseP16 !== undefined && metrics.collapseP84 !== undefined && (
+            <span className="font-mono text-cyan-300 px-1.5 py-0.5 rounded bg-cyan-950/60 border border-cyan-800/50">
+              P16–P84 Göçme: {Math.round(metrics.collapseP16).toLocaleString('tr-TR')}–
+              {Math.round(metrics.collapseP84).toLocaleString('tr-TR')}
+            </span>
+          )}
+          {metrics && (
+            <button
+              onClick={handleTogglePinScenario}
+              className={`px-2 py-0.5 rounded font-semibold flex items-center gap-1 transition-colors ${
+                pinnedScenario
+                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+              }`}
+              title="Mevcut senaryoyu referans (baseline) olarak sabitle ve yeni senaryolarla farkı (Δ) gör"
+            >
+              <Pin className="w-3 h-3" />
+              <span>{pinnedScenario ? `Ref: ${pinnedScenario.label} (Kaldır)` : 'Baseline Sabitle'}</span>
+            </button>
+          )}
+          {metrics && pinnedScenario && (() => {
+            const delta = computeScenarioDelta(
+              {
+                collapsed: metrics.collapsedBuildings,
+                fatalities: metrics.estimatedFatalities,
+                maxPga: metrics.maxPga,
+              },
+              {
+                collapsed: pinnedScenario.collapsedBuildings,
+                fatalities: pinnedScenario.estimatedFatalities,
+                maxPga: pinnedScenario.maxPga,
+              }
+            );
+            const signC = delta.deltaCollapsed >= 0 ? '+' : '';
+            const signF = delta.deltaFatalities >= 0 ? '+' : '';
+            return (
+              <span className="font-mono text-amber-300">
+                Δ Göçme: {signC}{delta.deltaCollapsed.toLocaleString('tr-TR')} • Δ Can: {signF}{delta.deltaFatalities.toLocaleString('tr-TR')}
+              </span>
+            );
+          })()}
+          {cityScaleState && (
+            <button
+              onClick={handleRunAftershock}
+              disabled={isRunningAftershock}
+              className="px-2 py-0.5 rounded bg-rose-600/80 hover:bg-rose-500 text-white font-semibold flex items-center gap-1 disabled:opacity-50 transition-colors"
+              title="Aktif senaryonun hasar matrisi üzerine Markov artçı sarsıntı zinciri uygula"
+            >
+              <Zap className="w-3 h-3" />
+              <span>
+                {isRunningAftershock
+                  ? 'Artçı Hesaplanıyor...'
+                  : `1-Tık Artçı (Mw ${Math.max(5.0, activeScenario.magnitude - 1.0).toFixed(1)})`}
+              </span>
+            </button>
+          )}
+          {aftershockInfo && (
+            <span className="font-mono text-rose-300">
+              +{Math.round(aftershockInfo.incremental_collapse_count)} ek göçme ({aftershockInfo.compute_ms} ms)
+            </span>
+          )}
+          {wave3Overlay && (
+            <span className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-emerald-950/70 border border-emerald-500/40 text-emerald-200 font-semibold">
+              <span>
+                Katman: {wave3Overlay.title} ({wave3Overlay.count})
+              </span>
+              <button
+                type="button"
+                onClick={handleClearWave3Overlay}
+                className="text-emerald-300 hover:text-white underline ml-1"
+              >
+                Katmanı Kapat
+              </button>
+            </span>
+          )}
+        </div>
+      )}
 
       {/* 3. Floating Left Panel: Layer Controls & Scenario Selector */}
       <aside className="gis-floating-left">
@@ -1674,13 +2726,19 @@ export const App: React.FC = () => {
           visibility={layersVisibility}
           onToggle={handleToggleLayer}
           onToggleAll={handleToggleAllLayers}
+          isLiveApi={isLiveApi}
+          activeRegion={activeRegion}
         />
       </aside>
 
       {/* 4. Floating Right Panel: Basemap Switcher & Legend & GIS Toolbox */}
       <aside className="gis-floating-right">
         <BasemapSwitcher currentMode={basemapMode} onModeChange={handleBasemapChange} />
-        <Legend visibility={layersVisibility} />
+        <Legend
+          visibility={layersVisibility}
+          isLiveApi={isLiveApi}
+          activeRegion={activeRegion}
+        />
         {gisToolMode !== 'none' && (
           <GisToolbox
             activeTool={gisToolMode}
@@ -1691,6 +2749,8 @@ export const App: React.FC = () => {
             measurementResult={measureResult}
             onClear={() => setMeasureCoords([])}
             onOpenTransectModal={() => setIsTransectModalOpen(true)}
+            onSimulateCustomFault={handleSimulateCustomFault}
+            faultVertexCount={measureCoords.length}
           />
         )}
       </aside>
@@ -1704,6 +2764,14 @@ export const App: React.FC = () => {
         >
           <Building size={14} className="text-cyan-400" />
           <span>Antakya 3D</span>
+        </button>
+        <button
+          className="cam-btn"
+          onClick={() => handleCameraPreset('istanbul-3d')}
+          title="İstanbul 3D kentsel görünümü (1,34M Bina)"
+        >
+          <Building size={14} className="text-rose-400" />
+          <span>İstanbul 3D</span>
         </button>
         <button
           className="cam-btn"
@@ -1754,158 +2822,308 @@ export const App: React.FC = () => {
         </button>
       </div>
 
-      {/* 6. Custom Simulation Modal */}
-      <CustomSimulationModal
-        isOpen={isCustomModalOpen}
-        onClose={() => setIsCustomModalOpen(false)}
-        onRunSimulation={handleRunCustomSimulation}
-      />
+      {/* 5b. Persistent Map Data-Origin Status Strip */}
+      <div
+        className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 hidden sm:flex items-center gap-2 px-3 py-1 rounded-full bg-slate-950/90 border border-slate-700/80 backdrop-blur-md shadow-xl text-[10px] text-slate-300"
+        title="Harita üzerindeki her katman gerçek ölçüm, fiziksel model tahmini veya sentetik veri olarak işaretlenmiştir"
+      >
+        {(['measured', 'model', 'synthetic'] as const).map((kind) => {
+          const meta = PROVENANCE_META[kind];
+          return (
+            <span
+              key={kind}
+              style={{
+                color: meta.color,
+                backgroundColor: meta.bg,
+                border: `1px solid ${meta.border}`,
+              }}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-extrabold tracking-wide"
+              title={meta.description}
+            >
+              <span>{meta.label}</span>
+            </span>
+          );
+        })}
+        <span className="text-slate-500">•</span>
+        <span className={isLiveApi ? 'text-emerald-300 font-semibold' : 'text-amber-300 font-semibold'}>
+          {isLiveApi ? 'Canlı API (Ölçüm + Model)' : 'Çevrimdışı Sentetik Mod'}
+        </span>
+      </div>
 
-      {/* 7. Response Spectrum Modal */}
-      <ResponseSpectrumModal
-        isOpen={isSpectrumModalOpen}
-        onClose={() => setIsSpectrumModalOpen(false)}
-        title={spectrumData.title}
-        pga={spectrumData.pga}
-        highlightPeriod={spectrumData.highlightPeriod}
-      />
+      {/* Modals & Drawers (Code-split via React.lazy) */}
+      <Suspense fallback={null}>
+        {/* 6. Custom Simulation Modal */}
+        {isCustomModalOpen && (
+          <CustomSimulationModal
+            isOpen={isCustomModalOpen}
+            onClose={() => setIsCustomModalOpen(false)}
+            onRunSimulation={handleRunCustomSimulation}
+            initialParams={{
+              region: activeRegion,
+              magnitude: activeScenario.magnitude,
+              depthKm: activeScenario.depthKm,
+              epicenterLat: activeScenario.epicenter[1],
+              epicenterLon: activeScenario.epicenter[0],
+            }}
+          />
+        )}
 
-      {/* 8. Building Dossier Modal (TBDY-2018 Engineering Report) */}
-      <BuildingDossierModal
-        building={selectedBuilding}
-        onClose={() => setSelectedBuilding(null)}
-      />
+        {/* 7. Response Spectrum Modal */}
+        {isSpectrumModalOpen && (
+          <ResponseSpectrumModal
+            isOpen={isSpectrumModalOpen}
+            onClose={() => setIsSpectrumModalOpen(false)}
+            title={spectrumData.title}
+            pga={spectrumData.pga}
+            highlightPeriod={spectrumData.highlightPeriod}
+            scenario={activeScenario}
+            coords={currentCoords}
+          />
+        )}
 
-      {/* 9. Municipal & AFAD Executive Disaster Report Modal */}
-      {isReportModalOpen && (
-        <ExecutiveReportModal
-          pgaG={metrics?.maxPga ?? 1.05}
-          scenarioName={activeScenario.name}
-          onClose={() => setIsReportModalOpen(false)}
-        />
+        {/* 8. Building Dossier Modal (TBDY-2018 Engineering Report) */}
+        {selectedBuilding && (
+          <BuildingDossierModal
+            building={selectedBuilding}
+            onClose={() => setSelectedBuilding(null)}
+            isLiveApi={isLiveApi}
+            scenarioId={cityScaleState?.scenarioId}
+          />
+        )}
+
+        {/* 9. Municipal & AFAD Executive Disaster Report Modal */}
+        {isReportModalOpen && (
+          <ExecutiveReportModal
+            pgaG={metrics?.maxPga ?? 1.05}
+            scenarioName={activeScenario.name}
+            activeRegion={activeRegion}
+            magnitude={activeScenario.magnitude}
+            onClose={() => setIsReportModalOpen(false)}
+          />
+        )}
+
+        {/* 10. Building Inventory & Search/Filter Drawer */}
+        {isInventoryDrawerOpen && (
+          <BuildingInventoryDrawer
+            isOpen={isInventoryDrawerOpen}
+            onClose={() => setIsInventoryDrawerOpen(false)}
+            buildings={buildingsList}
+            onSelectBuilding={handleSelectBuildingFromInventory}
+            region={cityScaleState?.region}
+            scenarioId={cityScaleState?.scenarioId}
+            totalCityBuildings={cityScaleState?.totalBuildings ?? metrics?.totalBuildings}
+            isLiveApi={isLiveApi}
+          />
+        )}
+
+        {/* 11. Topographic & Geotechnical Transect Modal */}
+        {isTransectModalOpen && (
+          <TransectProfileModal
+            onClose={() => setIsTransectModalOpen(false)}
+            customCoords={measureCoords.length >= 2 ? measureCoords : undefined}
+            currentPga={metrics?.maxPga ?? 1.05}
+            activeRegion={activeRegion}
+          />
+        )}
+
+        {/* 12. Geotechnical Borehole Log Modal */}
+        {selectedBoreholeId && (
+          <BoreholeModal
+            boreholeId={selectedBoreholeId}
+            pgaG={metrics?.maxPga ?? 1.05}
+            onClose={() => setSelectedBoreholeId(null)}
+          />
+        )}
+
+        {/* 13. 4D Dynamic Seismic Wave Propagation & Seismogram Player */}
+        {isWavePlayerOpen && (
+          <WavePropagationPlayer
+            pgaG={metrics?.maxPga ?? 1.05}
+            epicenter={activeScenario.epicenter}
+            activeRegion={activeRegion}
+            onWaveStateUpdate={handleWaveStateUpdate}
+            onClose={() => setIsWavePlayerOpen(false)}
+          />
+        )}
+
+        {/* 14. Emergency Evacuation Route Drawer & Debris Clearance Simulator */}
+        {isEvacuationDrawerOpen && (
+          <EvacuationRouteDrawer
+            isOpen={isEvacuationDrawerOpen}
+            onClose={() => setIsEvacuationDrawerOpen(false)}
+            currentPga={metrics?.maxPga ?? 1.05}
+            activeRegion={activeRegion}
+            onApplyRoute={handleApplyEvacuationRoute}
+          />
+        )}
+
+        {/* 15. Real-Time Seismicity & Early Warning Drawer */}
+        {isLiveSeismicOpen && (
+          <LiveSeismicDrawer
+            isOpen={isLiveSeismicOpen}
+            onClose={() => setIsLiveSeismicOpen(false)}
+            activeRegion={activeRegion}
+            onSelectEventForSimulation={handleLiveEventSelect}
+          />
+        )}
+
+        {/* 16. Comprehensive GIS Data Export Hub Modal */}
+        {isExportModalOpen && (
+          <ExportDataModal
+            isOpen={isExportModalOpen}
+            onClose={() => setIsExportModalOpen(false)}
+            currentPga={metrics?.maxPga ?? 1.05}
+            activeRegion={activeRegion}
+            magnitude={activeScenario.magnitude}
+            scenarioId={cityScaleState?.scenarioId}
+            isLiveApi={isLiveApi}
+          />
+        )}
+
+        {/* 17. Multi-Scenario Benchmark Sensitivity Comparison Modal */}
+        {isCompareModalOpen && (
+          <ScenarioCompareModal
+            isOpen={isCompareModalOpen}
+            onClose={() => setIsCompareModalOpen(false)}
+            activeRegion={activeRegion}
+            onSelectScenario={handleSelectScenarioById}
+          />
+        )}
+
+        {/* 18. Debris Removal Logistics & Fleet Dispatch Modal */}
+        {isDebrisModalOpen && (
+          <DebrisLogisticsModal
+            isOpen={isDebrisModalOpen}
+            onClose={() => setIsDebrisModalOpen(false)}
+            currentPga={metrics?.maxPga ?? 1.05}
+            activeRegion={activeRegion}
+            magnitude={activeScenario.magnitude}
+          />
+        )}
+
+        {/* 19. Multi-Hazard Secondary Cascades: Fire & Flood Inundation Modal */}
+        {isSecondaryHazardsOpen && (
+          <SecondaryHazardsModal
+            isOpen={isSecondaryHazardsOpen}
+            onClose={() => setIsSecondaryHazardsOpen(false)}
+            currentPga={metrics?.maxPga ?? 1.05}
+            activeRegion={activeRegion}
+            scenarioId={cityScaleState?.scenarioId ?? 'default'}
+            onShowOnMap={handleShowWave3Overlay}
+          />
+        )}
+
+        {/* 20. 3D Cinematic Inspection Flight Tour HUD */}
+        {isCinematicTourActive && (
+          <CinematicTourWidget
+            map={mapRef.current}
+            isOpen={isCinematicTourActive}
+            onClose={() => setIsCinematicTourActive(false)}
+          />
+        )}
+
+        {/* 21. Structural Retrofit & Urban Mitigation ROI Decision Engine */}
+        {isRetrofitModalOpen && (
+          <RetrofitModal
+            isOpen={isRetrofitModalOpen}
+            onClose={() => setIsRetrofitModalOpen(false)}
+            currentPga={metrics?.maxPga ?? 1.05}
+            activeRegion={activeRegion}
+            scenarioId={cityScaleState?.scenarioId ?? 'default'}
+            onShowOnMap={handleShowWave3Overlay}
+          />
+        )}
+
+        {/* 22. Geotechnical Ground Improvement & Soil Remediation Simulator */}
+        {isRemediationModalOpen && (
+          <SoilRemediationModal
+            isOpen={isRemediationModalOpen}
+            onClose={() => setIsRemediationModalOpen(false)}
+            currentPga={metrics?.maxPga ?? 1.05}
+            activeRegion={activeRegion}
+          />
+        )}
+
+        {/* 23. INSARAG / AFAD USAR Incident Commander Board */}
+        {isUsarModalOpen && (
+          <UsarCommanderModal
+            isOpen={isUsarModalOpen}
+            onClose={() => setIsUsarModalOpen(false)}
+            currentPga={metrics?.maxPga ?? 1.05}
+            activeRegion={activeRegion}
+            magnitude={activeScenario.magnitude}
+          />
+        )}
+
+        {/* 24. Structural Health Monitoring (SHM) & IoT Sensor Telemetry */}
+        {isShmModalOpen && (
+          <ShmSensorsModal
+            isOpen={isShmModalOpen}
+            onClose={() => setIsShmModalOpen(false)}
+            currentPga={metrics?.maxPga ?? 1.05}
+            activeRegion={activeRegion}
+          />
+        )}
+
+        {/* 25. 3D Geotechnical Subsurface Stratigraphy & Bedrock Resonance */}
+        {isStratigraphyModalOpen && (
+          <StratigraphyModal
+            isOpen={isStratigraphyModalOpen}
+            onClose={() => setIsStratigraphyModalOpen(false)}
+            currentLat={currentCoords.lat}
+            currentLon={currentCoords.lng}
+            activeRegion={activeRegion}
+          />
+        )}
+
+        {/* 26. Emergency Evacuation & Shelter Allocation Operations Research */}
+        {isShelterModalOpen && (
+          <ShelterAllocationModal
+            isOpen={isShelterModalOpen}
+            onClose={() => setIsShelterModalOpen(false)}
+            currentPga={metrics?.maxPga ?? 1.05}
+            activeRegion={activeRegion}
+            magnitude={activeScenario.magnitude}
+          />
+        )}
+
+        {/* 27. ATC-20 Field Inspection & Bayesian Calibration */}
+        {isFieldInspectionOpen && (
+          <FieldInspectionModal
+            isOpen={isFieldInspectionOpen}
+            onClose={() => setIsFieldInspectionOpen(false)}
+            activeRegion={activeRegion}
+          />
+        )}
+
+        {/* 28. Antakya 2023 Empirical Damage Validation Benchmark */}
+        {isValidationModalOpen && (
+          <ValidationModal
+            isOpen={isValidationModalOpen}
+            onClose={() => setIsValidationModalOpen(false)}
+            onShowOnMap={handleShowWave3Overlay}
+          />
+        )}
+      </Suspense>
+
+      {/* Non-intrusive API Error Toast */}
+      {apiErrorToast && (
+        <div
+          role="alert"
+          className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-rose-950/95 border border-rose-500/60 text-rose-100 text-xs shadow-2xl backdrop-blur-md"
+        >
+          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+          <span>{apiErrorToast}</span>
+          <button
+            type="button"
+            onClick={() => setApiErrorToast(null)}
+            className="p-0.5 rounded hover:bg-rose-900/80 text-rose-300"
+            aria-label="Hata bildirimini kapat"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       )}
-
-      {/* 10. Building Inventory & Search/Filter Drawer */}
-      <BuildingInventoryDrawer
-        isOpen={isInventoryDrawerOpen}
-        onClose={() => setIsInventoryDrawerOpen(false)}
-        buildings={buildingsList}
-        onSelectBuilding={handleSelectBuildingFromInventory}
-      />
-
-      {/* 11. Topographic & Geotechnical Transect Modal */}
-      {isTransectModalOpen && (
-        <TransectProfileModal onClose={() => setIsTransectModalOpen(false)} />
-      )}
-
-      {/* 12. Geotechnical Borehole Log Modal */}
-      <BoreholeModal
-        boreholeId={selectedBoreholeId}
-        pgaG={metrics?.maxPga ?? 1.05}
-        onClose={() => setSelectedBoreholeId(null)}
-      />
-
-      {/* 13. 4D Dynamic Seismic Wave Propagation & Seismogram Player */}
-      {isWavePlayerOpen && (
-        <WavePropagationPlayer
-          pgaG={metrics?.maxPga ?? 1.05}
-          epicenter={activeScenario.epicenter}
-          onWaveStateUpdate={handleWaveStateUpdate}
-          onClose={() => setIsWavePlayerOpen(false)}
-        />
-      )}
-
-      {/* 14. Emergency Evacuation Route Drawer & Debris Clearance Simulator */}
-      <EvacuationRouteDrawer
-        isOpen={isEvacuationDrawerOpen}
-        onClose={() => setIsEvacuationDrawerOpen(false)}
-        onApplyRoute={handleApplyEvacuationRoute}
-      />
-
-      {/* 15. Real-Time Seismicity & Early Warning Drawer */}
-      <LiveSeismicDrawer
-        isOpen={isLiveSeismicOpen}
-        onClose={() => setIsLiveSeismicOpen(false)}
-        onSelectEventForSimulation={handleLiveEventSelect}
-      />
-
-      {/* 16. Comprehensive GIS Data Export Hub Modal */}
-      <ExportDataModal
-        isOpen={isExportModalOpen}
-        onClose={() => setIsExportModalOpen(false)}
-        currentPga={metrics?.maxPga ?? 1.05}
-      />
-
-      {/* 17. Multi-Scenario Benchmark Sensitivity Comparison Modal */}
-      <ScenarioCompareModal
-        isOpen={isCompareModalOpen}
-        onClose={() => setIsCompareModalOpen(false)}
-        onSelectScenario={handleSelectScenarioById}
-      />
-
-      {/* 18. Debris Removal Logistics & Fleet Dispatch Modal */}
-      <DebrisLogisticsModal
-        isOpen={isDebrisModalOpen}
-        onClose={() => setIsDebrisModalOpen(false)}
-        currentPga={metrics?.maxPga ?? 1.05}
-      />
-
-      {/* 19. Multi-Hazard Secondary Cascades: Fire & Flood Inundation Modal */}
-      <SecondaryHazardsModal
-        isOpen={isSecondaryHazardsOpen}
-        onClose={() => setIsSecondaryHazardsOpen(false)}
-        currentPga={metrics?.maxPga ?? 1.05}
-      />
-
-      {/* 20. 3D Cinematic Inspection Flight Tour HUD */}
-      <CinematicTourWidget
-        map={mapRef.current}
-        isOpen={isCinematicTourActive}
-        onClose={() => setIsCinematicTourActive(false)}
-      />
-
-      {/* 21. Structural Retrofit & Urban Mitigation ROI Decision Engine */}
-      <RetrofitModal
-        isOpen={isRetrofitModalOpen}
-        onClose={() => setIsRetrofitModalOpen(false)}
-        currentPga={metrics?.maxPga ?? 1.05}
-      />
-
-      {/* 22. Geotechnical Ground Improvement & Soil Remediation Simulator */}
-      <SoilRemediationModal
-        isOpen={isRemediationModalOpen}
-        onClose={() => setIsRemediationModalOpen(false)}
-        currentPga={metrics?.maxPga ?? 1.05}
-      />
-
-      {/* 23. INSARAG / AFAD USAR Incident Commander Board */}
-      <UsarCommanderModal
-        isOpen={isUsarModalOpen}
-        onClose={() => setIsUsarModalOpen(false)}
-        currentPga={metrics?.maxPga ?? 1.05}
-      />
-
-      {/* 24. Structural Health Monitoring (SHM) & IoT Sensor Telemetry */}
-      <ShmSensorsModal
-        isOpen={isShmModalOpen}
-        onClose={() => setIsShmModalOpen(false)}
-        currentPga={metrics?.maxPga ?? 1.05}
-      />
-
-      {/* 25. 3D Geotechnical Subsurface Stratigraphy & Bedrock Resonance */}
-      <StratigraphyModal
-        isOpen={isStratigraphyModalOpen}
-        onClose={() => setIsStratigraphyModalOpen(false)}
-        currentLat={currentCoords.lat}
-        currentLon={currentCoords.lng}
-      />
-
-      {/* 26. Emergency Evacuation & Shelter Allocation Operations Research */}
-      <ShelterAllocationModal
-        isOpen={isShelterModalOpen}
-        onClose={() => setIsShelterModalOpen(false)}
-        currentPga={metrics?.maxPga ?? 1.05}
-      />
 
       {/* 27. Interactive MapLibre WebGL Viewport */}
       <div ref={mapContainerRef} className="map-viewport" />

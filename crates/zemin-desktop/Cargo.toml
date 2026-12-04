@@ -1,0 +1,23 @@
+[package]
+name = "zemin-desktop"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Offline Tauri v2 desktop shell for ZeminRisk seismic digital twin"
+
+[lib]
+name = "zemin_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+zemin-core = { path = "../zemin-core" }
+tauri = { version = "2", features = [] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }
+flate2 = "1"
+crc32fast = "1"

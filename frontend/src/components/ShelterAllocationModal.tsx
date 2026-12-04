@@ -23,12 +23,16 @@ interface ShelterAllocationModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentPga: number;
+  activeRegion?: 'antakya' | 'istanbul';
+  magnitude?: number;
 }
 
 export const ShelterAllocationModal: React.FC<ShelterAllocationModalProps> = ({
   isOpen,
   onClose,
   currentPga,
+  activeRegion = 'antakya',
+  magnitude,
 }) => {
   const [plan, setPlan] = useState<ShelterOptimizationPlanData | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
@@ -39,14 +43,14 @@ export const ShelterAllocationModal: React.FC<ShelterAllocationModalProps> = ({
     if (!isOpen) return;
     setLoading(true);
     setError(null);
-    getShelterOptimization(currentPga)
+    getShelterOptimization(currentPga, activeRegion, magnitude)
       .then((res) => {
         if (!res) throw new Error('Barınma optimizasyon planı oluşturulamadı.');
         setPlan(res);
       })
       .catch((err) => setError(err.message || 'Optimizasyon hatası'))
       .finally(() => setLoading(false));
-  }, [isOpen, currentPga]);
+  }, [isOpen, currentPga, activeRegion, magnitude]);
 
   if (!isOpen) return null;
 
@@ -67,7 +71,7 @@ export const ShelterAllocationModal: React.FC<ShelterAllocationModalProps> = ({
                 </span>
               </h2>
               <p className="text-xs text-slate-400">
-                Enkaz sokak tıkanıklıkları, kapasite sınırları ve yürüme mesafesine göre optimize edilmiş çadır kent tahsisi
+                {activeRegion === 'istanbul' ? 'İstanbul' : 'Antakya'} • Enkaz sokak tıkanıklıkları, kapasite sınırları ve yürüme mesafesine göre optimize edilmiş çadır kent tahsisi
               </p>
             </div>
           </div>

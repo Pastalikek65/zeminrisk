@@ -1,6 +1,6 @@
 import type { StyleSpecification } from 'maplibre-gl';
 
-export type BasemapMode = 'satellite' | 'hybrid' | 'topo' | 'dark';
+export type BasemapMode = 'satellite' | 'hybrid' | 'topo' | 'dark' | 'offline';
 
 export const COMPREHENSIVE_BASEMAP_STYLE: StyleSpecification = {
   version: 8,
@@ -54,17 +54,16 @@ export const COMPREHENSIVE_BASEMAP_STYLE: StyleSpecification = {
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
       maxzoom: 20,
     },
-    'terrain-dem': {
-      type: 'raster-dem',
-      tiles: [
-        'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
-      ],
-      encoding: 'terrarium',
-      tileSize: 256,
-      maxzoom: 15,
-    },
   },
   layers: [
+    // 0. Zero-Network Offline Vector Slate Background
+    {
+      id: 'layer-base-offline',
+      type: 'background',
+      paint: {
+        'background-color': '#0b1120',
+      },
+    },
     // 1. Dark Basemap (Hidden by default)
     {
       id: 'layer-base-dark',
@@ -117,9 +116,5 @@ export const COMPREHENSIVE_BASEMAP_STYLE: StyleSpecification = {
       maxzoom: 19,
     },
   ],
-  terrain: {
-    source: 'terrain-dem',
-    exaggeration: 1.35,
-  },
 };
 

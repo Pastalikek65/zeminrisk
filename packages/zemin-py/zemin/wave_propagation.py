@@ -103,8 +103,18 @@ def compute_wave_propagation_state(
     target_lon: float = 36.160,
     target_lat: float = 36.202,
     pga_g: float = 1.05,
+    region: str = "antakya",
 ) -> WavePropagationState:
     """Compute moving rupture front and expanding wavefront circles at elapsed time t."""
+    if region.strip().lower() == "istanbul":
+        if epicenter_lon == 37.043 and epicenter_lat == 37.288:
+            epicenter_lon, epicenter_lat = 28.680, 40.810
+        if target_lon == 36.160 and target_lat == 36.202:
+            target_lon, target_lat = 28.978, 41.008
+    dist_km = max(
+        15.0,
+        math.hypot((epicenter_lon - target_lon) * 89.0, (epicenter_lat - target_lat) * 111.0),
+    )
     t = max(0.0, min(90.0, elapsed_time_sec))
 
     v_rupture = 2.8  # km/s
@@ -148,7 +158,9 @@ def compute_wave_propagation_state(
         ),
     ]
 
-    trace = generate_synthetic_station_waveform(duration_sec=90.0, dt=0.5, pga_g=pga_g)
+    trace = generate_synthetic_station_waveform(
+        duration_sec=90.0, dt=0.5, pga_g=pga_g, distance_km=dist_km
+    )
     idx = min(len(trace) - 1, int(t / 0.5))
     curr_sample = trace[idx]
 

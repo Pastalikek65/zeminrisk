@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/zemin-core",
     "crates/zemin-rt",
+    "crates/zemin-desktop",
 ]
 
 [workspace.package]

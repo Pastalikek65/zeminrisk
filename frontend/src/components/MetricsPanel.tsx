@@ -9,20 +9,20 @@ interface MetricsPanelProps {
 
 // Convert numeric MMI to Roman Numeral representation
 function formatMmiRoman(mmi: number): string {
-  if (mmi >= 10) return 'X+ (Extreme)';
-  if (mmi >= 9) return 'IX (Violent)';
-  if (mmi >= 8) return 'VIII (Severe)';
-  if (mmi >= 7) return 'VII (Very Strong)';
-  if (mmi >= 6) return 'VI (Strong)';
-  if (mmi >= 5) return 'V (Moderate)';
-  return 'IV (Light)';
+  if (mmi >= 10) return 'X+ (Aşırı)';
+  if (mmi >= 9) return 'IX (Yıkıcı)';
+  if (mmi >= 8) return 'VIII (Çok Şiddetli)';
+  if (mmi >= 7) return 'VII (Şiddetli)';
+  if (mmi >= 6) return 'VI (Kuvvetli)';
+  if (mmi >= 5) return 'V (Orta)';
+  return 'IV (Hafif)';
 }
 
 export const MetricsPanel: React.FC<MetricsPanelProps> = ({ metrics, loading }) => {
   if (!metrics) {
     return (
       <div className="metrics-container loading-state">
-        <div className="metrics-skeleton">Aggregating seismic sensors & synthetic twin...</div>
+        <div className="metrics-skeleton">Sismik sensörler ve dijital ikiz verileri toplanıyor...</div>
       </div>
     );
   }
@@ -35,6 +35,11 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = ({ metrics, loading }) 
     return 'badge-minor';
   };
 
+  const fatalitiesLogPct = Math.min(
+    100,
+    (Math.log10(Math.max(1, metrics.estimatedFatalities + 1)) / 5) * 100
+  );
+
   return (
     <div className={`metrics-container ${loading ? 'opacity-70 pointer-events-none' : ''}`}>
       <div className="metrics-grid">
@@ -43,17 +48,17 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = ({ metrics, loading }) 
           <div className="metric-header">
             <div className="metric-title-group">
               <Zap className="metric-icon text-amber-400" size={18} />
-              <span className="metric-label">Max PGA</span>
+              <span className="metric-label">Maks. Yer İvmesi (PGA)</span>
             </div>
             <span className={`hazard-badge ${getPgaBadgeClass(metrics.maxPga)}`}>
-              {metrics.maxPga >= 0.5 ? 'Violent' : 'Strong'}
+              {metrics.maxPga >= 0.5 ? 'Yıkıcı' : 'Güçlü'}
             </span>
           </div>
           <div className="metric-value-row">
             <span className="metric-main-val font-mono">{metrics.maxPga.toFixed(3)}</span>
             <span className="metric-unit">g</span>
           </div>
-          <div className="metric-subtext">Peak Ground Accel at target grid</div>
+          <div className="metric-subtext">Hedef grid pik yer ivmesi</div>
           <div className="metric-bar-bg">
             <div
               className="metric-bar-fill fill-pga"
@@ -67,7 +72,7 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = ({ metrics, loading }) 
           <div className="metric-header">
             <div className="metric-title-group">
               <Gauge className="metric-icon text-rose-400" size={18} />
-              <span className="metric-label">Mercalli Intensity</span>
+              <span className="metric-label">Mercalli Şiddeti</span>
             </div>
             <span className="hazard-badge badge-catastrophic">MMI</span>
           </div>
@@ -75,7 +80,7 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = ({ metrics, loading }) 
             <span className="metric-main-val font-mono">{metrics.maxMmi.toFixed(1)}</span>
             <span className="metric-tag">{formatMmiRoman(metrics.maxMmi)}</span>
           </div>
-          <div className="metric-subtext">Worden et al. ShakeMap scale</div>
+          <div className="metric-subtext">Worden vd. ShakeMap ölçeği</div>
           <div className="metric-bar-bg">
             <div
               className="metric-bar-fill fill-mmi"
@@ -89,17 +94,22 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = ({ metrics, loading }) 
           <div className="metric-header">
             <div className="metric-title-group">
               <Building2 className="metric-icon text-red-500" size={18} />
-              <span className="metric-label">Collapsed Buildings</span>
+              <span className="metric-label">Yıkılan Bina (D4)</span>
             </div>
             <span className="hazard-badge badge-catastrophic">Grade D4</span>
           </div>
           <div className="metric-value-row">
             <span className="metric-main-val font-mono">{metrics.collapsedPercent}%</span>
             <span className="metric-counts font-mono">
-              ({metrics.collapsedBuildings}/{metrics.totalBuildings} bldgs)
+              ({metrics.collapsedBuildings.toLocaleString('tr-TR')}/
+              {metrics.totalBuildings.toLocaleString('tr-TR')} bina)
             </span>
           </div>
-          <div className="metric-subtext">EMS-98 structural complete failure</div>
+          <div className="metric-subtext">
+            {metrics.collapseP16 !== undefined && metrics.collapseP84 !== undefined
+              ? `P16–P84: ${Math.round(metrics.collapseP16).toLocaleString('tr-TR')} – ${Math.round(metrics.collapseP84).toLocaleString('tr-TR')} bina`
+              : 'EMS-98 tam yapısal göçme'}
+          </div>
           <div className="metric-bar-bg">
             <div
               className="metric-bar-fill fill-collapse"
@@ -113,19 +123,25 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = ({ metrics, loading }) 
           <div className="metric-header">
             <div className="metric-title-group">
               <Users2 className="metric-icon text-orange-400" size={18} />
-              <span className="metric-label">Est. Fatalities</span>
+              <span className="metric-label">Tahmini Can Kaybı</span>
             </div>
-            <span className="hazard-badge badge-warning">Cas. Model</span>
+            <span className="hazard-badge badge-warning">Kayıp Modeli</span>
           </div>
           <div className="metric-value-row">
-            <span className="metric-main-val font-mono">{metrics.estimatedFatalities}</span>
-            <span className="metric-unit">est. victims</span>
+            <span className="metric-main-val font-mono">
+              {Math.round(metrics.estimatedFatalities).toLocaleString('tr-TR')}
+            </span>
+            <span className="metric-unit">tahmini kişi</span>
           </div>
-          <div className="metric-subtext">Coburn & Spence lethality matrix</div>
+          <div className="metric-subtext">
+            {metrics.fatalitiesP16 !== undefined && metrics.fatalitiesP84 !== undefined
+              ? `P16–P84: ${Math.round(metrics.fatalitiesP16).toLocaleString('tr-TR')} – ${Math.round(metrics.fatalitiesP84).toLocaleString('tr-TR')}`
+              : 'Coburn & Spence ölüm oranı matrisi'}
+          </div>
           <div className="metric-bar-bg">
             <div
               className="metric-bar-fill fill-fatalities"
-              style={{ width: `${Math.min(100, (metrics.estimatedFatalities / 150) * 100)}%` }}
+              style={{ width: `${fatalitiesLogPct}%` }}
             ></div>
           </div>
         </div>
@@ -135,7 +151,7 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = ({ metrics, loading }) 
           <div className="metric-header">
             <div className="metric-title-group">
               <Satellite className="metric-icon text-purple-400" size={18} />
-              <span className="metric-label">Severe InSAR Loss</span>
+              <span className="metric-label">Şiddetli InSAR Kaybı</span>
             </div>
             <span className="hazard-badge badge-radar">Sentinel-1</span>
           </div>
@@ -143,7 +159,7 @@ export const MetricsPanel: React.FC<MetricsPanelProps> = ({ metrics, loading }) 
             <span className="metric-main-val font-mono">{metrics.severeCoherenceLossPercent}%</span>
             <span className="metric-counts font-mono">DPM &gt; 0.45</span>
           </div>
-          <div className="metric-subtext">Co-seismic CCD radar decorrelation</div>
+          <div className="metric-subtext">Eş-sismik CCD radar dekolasyonu</div>
           <div className="metric-bar-bg">
             <div
               className="metric-bar-fill fill-insar"

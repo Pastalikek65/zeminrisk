@@ -24,12 +24,16 @@ interface UsarCommanderModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentPga: number;
+  activeRegion?: 'antakya' | 'istanbul';
+  magnitude?: number;
 }
 
 export const UsarCommanderModal: React.FC<UsarCommanderModalProps> = ({
   isOpen,
   onClose,
   currentPga,
+  activeRegion = 'antakya',
+  magnitude,
 }) => {
   const [board, setBoard] = useState<UsarIncidentBoardData | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
@@ -38,11 +42,11 @@ export const UsarCommanderModal: React.FC<UsarCommanderModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setLoading(true);
-      getUsarIncidentBoard(currentPga)
+      getUsarIncidentBoard(currentPga, activeRegion, magnitude)
         .then((data) => setBoard(data))
         .finally(() => setLoading(false));
     }
-  }, [isOpen, currentPga]);
+  }, [isOpen, currentPga, activeRegion, magnitude]);
 
   if (!isOpen) return null;
 
@@ -63,7 +67,7 @@ export const UsarCommanderModal: React.FC<UsarCommanderModalProps> = ({
                 </span>
               </h2>
               <p className="text-xs text-slate-400">
-                Antakya 4 Ana Sektör Enkaz Altı Sinyalleri, Madenci Tahkimatı ve Uluslararası USAR Dağılımı
+                {activeRegion === 'istanbul' ? 'İstanbul' : 'Antakya'} Altın Saat H3 Sektörleri, Enkaz Altı Sinyalleri ve USAR Ekip Dağılımı
               </p>
             </div>
           </div>

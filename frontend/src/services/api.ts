@@ -25,9 +25,386 @@ import {
   SyntheticBoreholeProfileData,
   FenceDiagramResultData,
   ShelterOptimizationPlanData,
+  RealEvacuationRouteResponse,
+  TopographicTransectResponse,
+  ServerResponseSpectrumResponse,
+  DataProvenanceResponse,
+  CityScaleAssessResponse,
+  CityBuildingQueryParams,
+  CityBuildingsQueryResponse,
+  CityScaleState,
+  AftershockSequenceResponse,
+  RetrofitOptimizeResponse,
+  CityMultiHazardResponse,
+  FieldInspectionRecord,
+  FieldCalibrationResponse,
+  ValidationResponse,
+  MultiEvent2023BenchmarkResponse,
+  CityRegionDescriptor,
+  CityIngestJobStatus,
 } from '../types';
 
-const API_BASE_URL = 'http://localhost:8001';
+const _viteEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+export const API_BASE_URL = _viteEnv?.VITE_API_BASE_URL || 'http://localhost:8001';
+
+export function getApiKey(): string | null {
+  const fromEnv = _viteEnv?.VITE_API_KEY?.trim();
+  if (fromEnv) return fromEnv;
+  if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis) {
+    try {
+      const stored = globalThis.localStorage?.getItem('zemin_api_key')?.trim();
+      if (stored) return stored;
+    } catch {
+      // ignore storage restrictions
+    }
+  }
+  return null;
+}
+
+export function setApiKey(key: string | null): void {
+  if (typeof globalThis === 'undefined' || !('localStorage' in globalThis)) {
+    return;
+  }
+  try {
+    const trimmed = key?.trim() || '';
+    if (trimmed) {
+      globalThis.localStorage?.setItem('zemin_api_key', trimmed);
+    } else {
+      globalThis.localStorage?.removeItem('zemin_api_key');
+    }
+  } catch {
+    // ignore storage restrictions
+  }
+}
+
+export function buildApiHeaders(includeJson: boolean = true): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (includeJson) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const apiKey = getApiKey();
+  if (apiKey) {
+    headers['X-API-Key'] = apiKey;
+  }
+  return headers;
+}
+
+type ApiErrorListener = (message: string) => void;
+const _apiErrorListeners = new Set<ApiErrorListener>();
+
+export function subscribeApiErrors(listener: ApiErrorListener): () => void {
+  _apiErrorListeners.add(listener);
+  return () => {
+    _apiErrorListeners.delete(listener);
+  };
+}
+
+export function notifyApiError(message: string): void {
+  _apiErrorListeners.forEach((cb) => {
+    try {
+      cb(message);
+    } catch {
+      // ignore subscriber errors
+    }
+  });
+}
+
+export function isTauriDesktop(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean((window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__)
+  );
+}
+
+async function tauriInvoke<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T | null> {
+  const internals = (
+    window as unknown as {
+      __TAURI_INTERNALS__?: { invoke: (c: string, a: Record<string, unknown>) => Promise<T> };
+    }
+  ).__TAURI_INTERNALS__;
+  if (!internals?.invoke) return null;
+  return internals.invoke(cmd, args);
+}
+
+export function resolveTileUrlTemplate(
+  region: 'antakya' | 'istanbul',
+  scenarioId: string,
+  apiTemplate?: string
+): string {
+  if (isTauriDesktop()) {
+    const isWin = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
+    return isWin
+      ? `http://zemin-tile.localhost/${region}/${scenarioId}/{z}/{x}/{y}.mvt`
+      : `zemin-tile://localhost/${region}/${scenarioId}/{z}/{x}/{y}.mvt`;
+  }
+  const path = apiTemplate || `/api/v1/tiles/${region}/${scenarioId}/{z}/{x}/{y}.mvt`;
+  return path.startsWith('http') ? path : `${API_BASE_URL}${path}`;
+}
+
+export function resolveLocalDemTileUrl(region: 'antakya' | 'istanbul'): string {
+  return `${API_BASE_URL}/api/v1/tiles/dem/${region}/{z}/{x}/{y}.png`;
+}
+
+interface TauriBuildingRow {
+  id: string;
+  building_id: number;
+  typology: string;
+  floors: number;
+  height_m: number;
+  area_m2: number;
+  vs30: number;
+  soft_story: boolean;
+  lon: number;
+  lat: number;
+  pga_g: number;
+  p_collapse: number;
+  damage_grade: number;
+  damage_label: string;
+}
+
+function normalizeTauriBuildingRow(row: TauriBuildingRow): BuildingInventoryItem {
+  const cprob = Number(row.p_collapse ?? 0);
+  const dmg = row.damage_label || 'D0_None';
+  return {
+    id: row.id || `BLD_${row.building_id}`,
+    name: `${row.typology} (${row.floors} Kat)`,
+    typology: row.typology,
+    typology_label: row.typology,
+    floors: row.floors,
+    height: Number((row.height_m ?? row.floors * 3.1).toFixed(1)),
+    occupancy: Math.max(2, row.floors * 4),
+    pga_g: Number((row.pga_g ?? 0).toFixed(3)),
+    p_collapse: Number(cprob.toFixed(4)),
+    p_extensive: Number(Math.min(1, cprob * 1.45).toFixed(4)),
+    estimated_fatalities: Number((cprob * Math.max(2, row.floors * 4) * 0.14).toFixed(2)),
+    damage_grade: dmg,
+    failure_mode: row.soft_story ? 'Soft Story Shear Failure' : 'Flexural / Ductile Damage',
+    coordinates: [row.lon, row.lat],
+    soil_class: row.vs30 >= 360 ? 'ZC' : row.vs30 >= 180 ? 'ZD' : 'ZE',
+    has_soft_story: row.soft_story,
+    footprint_area_m2: row.area_m2,
+    vs30_ms: row.vs30,
+    data_source: 'Tauri Offline zemin-core',
+  };
+}
+
+export async function runCityScaleAssessment(
+  region: 'antakya' | 'istanbul',
+  scenario: EarthquakeScenario
+): Promise<CityScaleAssessResponse | null> {
+  const payload = {
+    region,
+    scenario_key: scenario.id,
+    magnitude: scenario.magnitude,
+    depth_km: scenario.depthKm,
+    epicenter_lon: scenario.epicenter[0],
+    epicenter_lat: scenario.epicenter[1],
+    fault_mechanism: scenario.faultMechanism,
+    fault_trace: scenario.faultTrace,
+    fast_mode: scenario.fastMode ?? true,
+    occupancy: scenario.occupancy ?? 'NIGHT',
+    use_csm: scenario.useCsm ?? false,
+    enable_directivity: scenario.enableDirectivity ?? false,
+    topo_st: scenario.topoSt ?? 1.0,
+    kriging_pga_multiplier: scenario.krigingPgaMultiplier ?? 1.0,
+    lpi_default: scenario.lpiDefault ?? 0.0,
+  };
+
+  if (isTauriDesktop()) {
+    try {
+      const desktopRes = await tauriInvoke<CityScaleAssessResponse>('cmd_assess_city_scenario', {
+        req: payload,
+      });
+      if (desktopRes && desktopRes.total_buildings > 0) {
+        return desktopRes;
+      }
+    } catch {
+      // fall through to HTTP if desktop command unavailable
+    }
+  }
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/city/assess`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      return (await res.json()) as CityScaleAssessResponse;
+    }
+    notifyApiError(`Şehir ölçekli analiz başarısız (HTTP ${res.status})`);
+  } catch {
+    // offline fallback
+  }
+  return null;
+}
+
+export async function queryCityBuildings(
+  region: 'antakya' | 'istanbul',
+  params: CityBuildingQueryParams = {}
+): Promise<CityBuildingsQueryResponse | null> {
+  const qs = new URLSearchParams();
+  if (params.scenario_id) qs.set('scenario_id', params.scenario_id);
+  if (params.bbox) qs.set('bbox', params.bbox);
+  if (params.damage_grade && params.damage_grade !== 'all') {
+    qs.set('damage_grade', params.damage_grade);
+  }
+  if (params.min_floors !== undefined) qs.set('min_floors', String(params.min_floors));
+  if (params.max_floors !== undefined) qs.set('max_floors', String(params.max_floors));
+  if (params.search && params.search.trim()) qs.set('search', params.search.trim());
+  qs.set('limit', String(params.limit ?? 100));
+  qs.set('offset', String(params.offset ?? 0));
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/city/${region}/buildings/query?${qs.toString()}`);
+    if (res.ok) {
+      return (await res.json()) as CityBuildingsQueryResponse;
+    }
+  } catch {
+    // try Tauri offline IPC below
+  }
+
+  if (isTauriDesktop()) {
+    try {
+      const gradeNumMap: Record<string, number> = {
+        D0_None: 0,
+        D1_Slight: 1,
+        D2_Moderate: 2,
+        D3_Extensive: 3,
+        D4_Collapse: 4,
+      };
+      const gradeVal =
+        params.damage_grade && params.damage_grade !== 'all'
+          ? gradeNumMap[params.damage_grade]
+          : undefined;
+      const bboxArr = params.bbox
+        ? params.bbox.split(',').map((v) => Number(v.trim()))
+        : undefined;
+      const page = await tauriInvoke<{
+        region: 'antakya' | 'istanbul';
+        scenario_id: string;
+        total_city_buildings: number;
+        total_matched: number;
+        offset: number;
+        limit: number;
+        items: TauriBuildingRow[];
+      }>('cmd_query_city_buildings', {
+        req: {
+          region,
+          scenario_id: params.scenario_id || 'default',
+          bbox: bboxArr && bboxArr.length === 4 ? bboxArr : undefined,
+          min_grade: gradeVal,
+          max_grade: gradeVal,
+          min_floors: params.min_floors,
+          limit: params.limit ?? 100,
+          offset: params.offset ?? 0,
+        },
+      });
+      if (page) {
+        return {
+          region: page.region,
+          scenario_id: page.scenario_id,
+          total_city_buildings: page.total_city_buildings,
+          total_matched: page.total_matched,
+          offset: page.offset,
+          limit: page.limit,
+          query_ms: 1.0,
+          items: page.items.map(normalizeTauriBuildingRow),
+        };
+      }
+    } catch {
+      // ignore Tauri error
+    }
+  }
+  return null;
+}
+
+export async function fetchCityBuildingDetail(
+  region: 'antakya' | 'istanbul',
+  buildingId: string | number,
+  scenarioId: string = 'default'
+): Promise<BuildingInventoryItem | null> {
+  try {
+    const qs = new URLSearchParams({ scenario_id: scenarioId });
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/city/${region}/buildings/${encodeURIComponent(String(buildingId))}?${qs.toString()}`
+    );
+    if (res.ok) {
+      return (await res.json()) as BuildingInventoryItem;
+    }
+  } catch {
+    // try Tauri offline IPC below
+  }
+
+  if (isTauriDesktop()) {
+    try {
+      const numericId = Number(String(buildingId).replace(/^BLD_/i, ''));
+      if (Number.isFinite(numericId)) {
+        const row = await tauriInvoke<TauriBuildingRow | null>('cmd_get_building_detail', {
+          region,
+          scenarioId,
+          buildingId: numericId,
+        });
+        if (row) {
+          return normalizeTauriBuildingRow(row);
+        }
+      }
+    } catch {
+      // ignore Tauri error
+    }
+  }
+  return null;
+}
+
+export type CityOpsLayerName = 'road_blockage' | 'isolated_zones' | 'sar_sectors' | 'shelters';
+
+export async function fetchCityOpsLayer(
+  region: 'antakya' | 'istanbul',
+  layerName: CityOpsLayerName,
+  magnitude: number = 7.5,
+  occupancy: string = 'NIGHT'
+): Promise<GeoJSON.FeatureCollection> {
+  try {
+    const qs = new URLSearchParams({
+      magnitude: magnitude.toFixed(2),
+      occupancy,
+    });
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/city/operations/${region}/layers/${layerName}?${qs.toString()}`
+    );
+    if (res.ok) {
+      return (await res.json()) as GeoJSON.FeatureCollection;
+    }
+  } catch {
+    // offline fallback
+  }
+  return { type: 'FeatureCollection', features: [] };
+}
+
+export function getCityExportDownloadUrl(
+  kind: 'gpkg' | 'sitrep' | 'pmtiles',
+  opts: {
+    region: string;
+    magnitude: number;
+    occupancy?: string;
+    scenarioId?: string;
+    maxBuildings?: number;
+  }
+): string {
+  const qs = new URLSearchParams({
+    region: opts.region,
+  });
+  if (kind === 'pmtiles') {
+    qs.set('scenario_id', opts.scenarioId || 'default');
+    return `${API_BASE_URL}/api/v1/city/export/pmtiles/download?${qs.toString()}`;
+  }
+  qs.set('magnitude', opts.magnitude.toFixed(2));
+  if (opts.occupancy) qs.set('occupancy', opts.occupancy);
+  if (kind === 'gpkg' && opts.maxBuildings) {
+    qs.set('max_buildings', String(opts.maxBuildings));
+  }
+  return `${API_BASE_URL}/api/v1/city/export/${kind}/download?${qs.toString()}`;
+}
 
 export const PRESET_SCENARIOS: EarthquakeScenario[] = [
   {
@@ -139,17 +516,24 @@ const EAF_2023_RUPTURE: [number, number][] = [
   [38.05, 38.08], // Celikhan northeast termination
 ];
 
-function getFaultDistanceKm(lon: number, lat: number, scenario: EarthquakeScenario): number {
-  if (scenario.id === 'pazarcik') {
+export function getFaultDistanceKm(lon: number, lat: number, scenario: EarthquakeScenario): number {
+  const trace =
+    scenario.faultTrace && scenario.faultTrace.length >= 2
+      ? scenario.faultTrace
+      : scenario.id === 'pazarcik'
+        ? EAF_2023_RUPTURE
+        : null;
+
+  if (trace && trace.length >= 2) {
     let minDist = Infinity;
-    for (let i = 0; i < EAF_2023_RUPTURE.length - 1; i++) {
+    for (let i = 0; i < trace.length - 1; i++) {
       const segDist = distanceToSegmentKm(
         lon,
         lat,
-        EAF_2023_RUPTURE[i][0],
-        EAF_2023_RUPTURE[i][1],
-        EAF_2023_RUPTURE[i + 1][0],
-        EAF_2023_RUPTURE[i + 1][1]
+        trace[i][0],
+        trace[i][1],
+        trace[i + 1][0],
+        trace[i + 1][1]
       );
       if (segDist < minDist) minDist = segDist;
     }
@@ -158,23 +542,55 @@ function getFaultDistanceKm(lon: number, lat: number, scenario: EarthquakeScenar
   return getDistanceKm(scenario.epicenter[0], scenario.epicenter[1], lon, lat);
 }
 
-// ASB14 GMPE formulation
-function computePGA(mw: number, depthKm: number, distKm: number, vs30: number = 360): number {
-  const rJb = Math.max(0.5, distKm);
+// ASB14 GMPE formulation (OpenQuake AkkarEtAlRjb2014 parity)
+export function computePGA(
+  mw: number,
+  _depthKm: number,
+  distKm: number,
+  vs30: number = 360,
+  mechanism: string = 'strike-slip'
+): number {
+  const m = Math.max(1.0, Math.min(10.0, mw));
+  const rJb = Math.max(0.0, distKm);
+  const mech = mechanism.trim().toLowerCase();
+  const isNormal = mech === 'normal';
+  const isReverse = mech === 'reverse' || mech === 'thrust';
+
   const c1 = 6.75;
-  const a1 = 2.4563;
-  const a2 = mw <= c1 ? 0.405 : 0.052;
-  const a3 = -0.058;
-  const a4 = -1.144;
-  const a5 = 0.165;
+  const a1 = 1.85329;
+  const a2 = 0.0029;
+  const a3 = -0.02807;
+  const a4 = -1.23452;
+  const a5 = 0.2529;
   const a6 = 7.5;
+  const a7 = -0.5096;
+  const a8 = -0.1091;
+  const a9 = 0.0937;
+  const vref = 750.0;
+  const vcon = 1000.0;
+  const cNl = 2.5;
+  const nNl = 3.2;
+  const b1 = -0.41997;
+  const b2 = -0.28846;
 
-  const fMag = a1 + a2 * (mw - c1) + a3 * Math.pow(8.5 - mw, 2);
-  const fDist = (a4 + a5 * (mw - c1)) * Math.log(Math.sqrt(rJb * rJb + a6 * a6));
-  const fSite = -0.42 * Math.log(vs30 / 750.0);
+  const dm = m - c1;
+  const slope = m <= c1 ? a2 : a7;
+  const fMag = a1 + slope * dm + a3 * Math.pow(8.5 - m, 2);
+  const fDist = (a4 + a5 * dm) * Math.log(Math.sqrt(rJb * rJb + a6 * a6));
+  const fFault = isNormal ? a8 : isReverse ? a9 : 0.0;
+  const lnRef = fMag + fDist + fFault;
+  const pgaRef = Math.exp(lnRef);
 
-  const lnPga = fMag + fDist + fSite;
-  return Math.max(0.01, Math.min(3.5, Math.exp(lnPga)));
+  const vs = Math.max(100.0, Math.min(vcon, vs30));
+  const vsRatio = vs / vref;
+  const siteLin = b1 * Math.log(vsRatio);
+  let siteNl = 0.0;
+  if (vs <= vref) {
+    const vrN = Math.pow(vsRatio, nNl);
+    siteNl = b2 * Math.log((pgaRef + cNl * vrN) / ((pgaRef + cNl) * vrN));
+  }
+
+  return Math.max(1e-5, Math.min(5.0, Math.exp(lnRef + siteLin + siteNl)));
 }
 
 // Worden et al. (2012) Instrumental MMI with PGA in cm/s^2 (Gal)
@@ -202,13 +618,15 @@ export async function getShakeMapData(scenario: EarthquakeScenario): Promise<Geo
   try {
     const res = await fetch(`${API_BASE_URL}/api/v1/shakemap/simulate`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildApiHeaders(true),
       body: JSON.stringify({
         magnitude: scenario.magnitude,
         depth_km: scenario.depthKm,
         epicenter_lat: scenario.epicenter[1],
         epicenter_lon: scenario.epicenter[0],
         fault_mechanism: scenario.faultMechanism,
+        scenario_key: scenario.id,
+        fault_trace: scenario.faultTrace ?? null,
         default_vs30: 360.0,
         grid_resolution: 35,
       }),
@@ -369,7 +787,10 @@ function generateInsarPolygons(magnitude: number, epicenter: [number, number]): 
 // 3D Building Footprints & Structural Damage
 // -------------------------------------------------------------
 
-export async function getBuildingDamageData(pgaInputG: number): Promise<{
+export async function getBuildingDamageData(
+  pgaInputG: number,
+  region: 'antakya' | 'istanbul' = 'antakya'
+): Promise<{
   geojson: GeoJSON.FeatureCollection;
   total: number;
   collapsed: number;
@@ -377,21 +798,24 @@ export async function getBuildingDamageData(pgaInputG: number): Promise<{
   buildingList: BuildingInventoryItem[];
 }> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/damage/sample-antakya`, {
+    const res = await fetch(`${API_BASE_URL}/api/v1/damage/real-buildings`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        region,
         pga_g: pgaInputG,
-        building_count: 85,
+        max_buildings: 500,
+        include_insar: true,
       }),
     });
     if (res.ok) {
       const data = await res.json();
       if (data.geojson && data.geojson.features) {
-        // Ensure height property exists for 3D extrusion
         data.geojson.features.forEach((f: any, idx: number) => {
           if (!f.properties.height) {
-            const floors = f.properties.occupancy ? Math.max(3, Math.min(14, Math.round(f.properties.occupancy / 2.5))) : (idx % 6) + 4;
+            const floors = f.properties.occupancy
+              ? Math.max(3, Math.min(14, Math.round(f.properties.occupancy / 2.5)))
+              : (idx % 6) + 4;
             f.properties.height = floors * 3.2;
             f.properties.floors = floors;
           }
@@ -399,28 +823,38 @@ export async function getBuildingDamageData(pgaInputG: number): Promise<{
 
         const bldList: BuildingInventoryItem[] = data.geojson.features.map((f: any) => {
           const p = f.properties;
-          const coords: [number, number] = f.geometry?.type === 'Polygon'
-            ? f.geometry.coordinates[0][0]
-            : [36.16, 36.202];
+          const fallbackCoord: [number, number] =
+            f.geometry?.type === 'Polygon' ? f.geometry.coordinates[0][0] : [36.16, 36.202];
+          const coords: [number, number] =
+            typeof p.centroid_lon === 'number' && typeof p.centroid_lat === 'number'
+              ? [p.centroid_lon, p.centroid_lat]
+              : fallbackCoord;
           return {
             id: p.building_id || 'BLD_0001',
             name: p.building_name || 'Antakya Konut Yapısı',
-            typology: p.typology || 'RC_FRAME',
+            typology: p.typology || 'RC_PRE_2000',
             typology_label: p.typology_label || 'Betonarme Çerçeve',
             floors: p.floors || 5,
             height: p.height || 16,
             occupancy: p.occupancy || 20,
-            pga_g: p.pga_g || pgaInputG,
-            p_collapse: p.p_collapse || 0.15,
-            p_extensive: p.p_extensive || 0.35,
-            estimated_fatalities: p.estimated_fatalities || 0,
+            pga_g: p.pga_g ?? pgaInputG,
+            p_collapse: p.p_collapse ?? 0.15,
+            p_extensive: p.p_extensive ?? 0.35,
+            estimated_fatalities: p.estimated_fatalities ?? 0,
             damage_grade: p.damage_grade || 'D2_Moderate',
-            failure_mode: p.failure_mode || 'Kısmi Taşıyıcı Hasarı',
+            failure_mode: p.primary_failure_mode || p.failure_mode || 'Kısmi Taşıyıcı Hasarı',
             coordinates: coords,
             soil_class: p.soil_class || 'ZD',
             year_built: p.year_built || 1999,
             has_soft_story: Boolean(p.has_soft_story),
             has_short_column: Boolean(p.has_short_column),
+            osm_id: p.osm_id,
+            footprint_area_m2: p.footprint_area_m2,
+            vs30_ms: p.vs30_ms,
+            elevation_m: p.elevation_m,
+            lpi: p.lpi,
+            dpm_coherence_loss: p.dpm_coherence_loss,
+            data_source: p.data_source || data.data_source,
           };
         });
 
@@ -434,7 +868,7 @@ export async function getBuildingDamageData(pgaInputG: number): Promise<{
       }
     }
   } catch {
-    // fallback
+    // fallback below
   }
 
   // Realistic Antakya city center building stock with street-aligned architecture
@@ -710,7 +1144,7 @@ export async function getIsochronesData(centerLon: number = 36.160, centerLat: n
 
 export async function getActiveFaultsData(): Promise<GeoJSON.FeatureCollection> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/faults/mta-active`);
+    const res = await fetch(`${API_BASE_URL}/api/v1/faults/mta-active?limit=500`);
     if (res.ok) {
       const data = await res.json();
       if (data && data.features && data.features.length > 0) {
@@ -791,9 +1225,13 @@ export async function getActiveFaultsData(): Promise<GeoJSON.FeatureCollection> 
   };
 }
 
-export async function getStationsData(): Promise<GeoJSON.FeatureCollection> {
+export async function getStationsData(
+  eventKey: string = 'pazarcik'
+): Promise<GeoJSON.FeatureCollection> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/stations/afad-2023`);
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/stations/afad-2023?event=${encodeURIComponent(eventKey)}`
+    );
     if (res.ok) {
       const data = await res.json();
       if (data && data.features && data.features.length > 0) {
@@ -889,9 +1327,15 @@ export async function getStationsData(): Promise<GeoJSON.FeatureCollection> {
   };
 }
 
-export async function getLiquefactionData(pgaG: number = 1.05): Promise<GeoJSON.FeatureCollection> {
+export async function getLiquefactionData(
+  pgaG: number = 1.05,
+  region: string = 'antakya',
+  magnitude: number = 7.8
+): Promise<GeoJSON.FeatureCollection> {
   try {
-    const res = await fetch(`${API_BASE_URL}/collections/liquefaction-zones/items?pga_g=${pgaG}`);
+    const res = await fetch(
+      `${API_BASE_URL}/collections/liquefaction-zones/items?pga_g=${pgaG}&magnitude=${magnitude}&region=${encodeURIComponent(region)}`
+    );
     if (res.ok) {
       const data = await res.json();
       if (data && data.features && data.features.length > 0) {
@@ -958,9 +1402,14 @@ export async function getLiquefactionData(pgaG: number = 1.05): Promise<GeoJSON.
 // Critical Infrastructure and Emergency Lifelines
 // -------------------------------------------------------------
 
-export async function getCriticalInfrastructureData(pgaG: number = 1.05): Promise<GeoJSON.FeatureCollection> {
+export async function getCriticalInfrastructureData(
+  pgaG: number = 1.05,
+  region: 'antakya' | 'istanbul' = 'antakya'
+): Promise<GeoJSON.FeatureCollection> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/infrastructure/critical?current_pga_g=${pgaG}`);
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/infrastructure/critical?current_pga_g=${pgaG}&region=${region}`
+    );
     if (res.ok) {
       return await res.json();
     }
@@ -1110,8 +1559,26 @@ export async function fetchTbdySpectrum(params: {
 
 export async function fetchExecutiveReport(
   pgaG: number = 1.05,
-  scenarioName: string = '6 Şubat 2023 Pazarcık Depremi (Mw 7.8)'
+  scenarioName: string = '6 Şubat 2023 Pazarcık Depremi (Mw 7.8)',
+  region?: 'antakya' | 'istanbul',
+  magnitude?: number
 ): Promise<ExecutiveReportData> {
+  if (region) {
+    try {
+      const qs = new URLSearchParams({
+        magnitude: String(magnitude ?? (region === 'istanbul' ? 7.5 : 7.8)),
+        scenario_name: scenarioName,
+      });
+      const panelRes = await fetch(
+        `${API_BASE_URL}/api/v1/city/operations/${region}/panel/executive?${qs.toString()}`
+      );
+      if (panelRes.ok) {
+        return await panelRes.json();
+      }
+    } catch {
+      // fall through to legacy summary endpoint
+    }
+  }
   try {
     const res = await fetch(`${API_BASE_URL}/api/v1/report/executive-summary`, {
       method: 'POST',
@@ -1192,9 +1659,14 @@ export async function fetchExecutiveReport(
 // Geotechnical Boreholes & 4D Wave Propagation API
 // -------------------------------------------------------------
 
-export async function fetchBoreholes(pgaG: number = 1.05): Promise<GeoJSON.FeatureCollection> {
+export async function fetchBoreholes(
+  pgaG: number = 1.05,
+  region: 'antakya' | 'istanbul' = 'antakya'
+): Promise<GeoJSON.FeatureCollection> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/geotech/boreholes?current_pga_g=${pgaG}`);
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/geotech/boreholes?current_pga_g=${pgaG}&region=${region}`
+    );
     if (res.ok) {
       return await res.json();
     }
@@ -1203,14 +1675,24 @@ export async function fetchBoreholes(pgaG: number = 1.05): Promise<GeoJSON.Featu
   }
 
   // Fallback calibrated boreholes
-  const raw = [
-    { id: 'SK-01', name: 'Sondaj SK-01 (Asi Taşkın Yatağı / Sümerler)', lat: 36.2025, lon: 36.1595, site: 'ZD', vs30: 215, lpi: 18.4, cat: 'Çok Yüksek Sıvılaşma' },
-    { id: 'SK-02', name: 'Sondaj SK-02 (Cebrail / Rönesans Civarı)', lat: 36.2110, lon: 36.1540, site: 'ZE', vs30: 175, lpi: 22.1, cat: 'Çok Yüksek Sıvılaşma' },
-    { id: 'SK-03', name: 'Sondaj SK-03 (Atatürk Parkı Sahra Alanı)', lat: 36.2005, lon: 36.1545, site: 'ZD', vs30: 245, lpi: 8.6, cat: 'Yüksek Sıvılaşma' },
-    { id: 'SK-04', name: 'Sondaj SK-04 (Kurtuluş Caddesi & Tarihi Merkez)', lat: 36.2040, lon: 36.1630, site: 'ZC', vs30: 395, lpi: 2.1, cat: 'Düşük Sıvılaşma' },
-    { id: 'SK-05', name: 'Sondaj SK-05 (Habib-i Neccar Dağ Yamacı)', lat: 36.1980, lon: 36.1720, site: 'ZA', vs30: 840, lpi: 0.0, cat: 'Sıvılaşma Riski Yok' },
-    { id: 'SK-06', name: 'Sondaj SK-06 (Defne / Armutlu Girişi)', lat: 36.1920, lon: 36.1510, site: 'ZD', vs30: 210, lpi: 14.2, cat: 'Yüksek Sıvılaşma' },
-  ];
+  const raw =
+    region === 'istanbul'
+      ? [
+          { id: 'IST-01', name: 'Sondaj IST-01 (Avcılar / Ambarlı Sahil)', lat: 40.9775, lon: 28.7165, site: 'ZE', vs30: 196, lpi: 14.5, cat: 'Yüksek Sıvılaşma' },
+          { id: 'IST-02', name: 'Sondaj IST-02 (Bakırköy / Ataköy Sahil)', lat: 40.9765, lon: 28.8690, site: 'ZD', vs30: 224, lpi: 11.2, cat: 'Yüksek Sıvılaşma' },
+          { id: 'IST-03', name: 'Sondaj IST-03 (Zeytinburnu / Kazlıçeşme)', lat: 40.9895, lon: 28.9065, site: 'ZD', vs30: 238, lpi: 9.8, cat: 'Yüksek Sıvılaşma' },
+          { id: 'IST-04', name: 'Sondaj IST-04 (Küçükçekmece Göl Havzası)', lat: 40.9960, lon: 28.7740, site: 'ZE', vs30: 168, lpi: 21.4, cat: 'Çok Yüksek Sıvılaşma' },
+          { id: 'IST-05', name: 'Sondaj IST-05 (Maltepe / Dragos Sahil)', lat: 40.9245, lon: 29.1310, site: 'ZC', vs30: 365, lpi: 1.8, cat: 'Düşük Sıvılaşma' },
+          { id: 'IST-06', name: 'Sondaj IST-06 (Tuzla Tersane / Aydınlı)', lat: 40.8220, lon: 29.2980, site: 'ZD', vs30: 268, lpi: 6.4, cat: 'Yüksek Sıvılaşma' },
+        ]
+      : [
+          { id: 'SK-01', name: 'Sondaj SK-01 (Asi Taşkın Yatağı / Sümerler)', lat: 36.2025, lon: 36.1595, site: 'ZD', vs30: 215, lpi: 18.4, cat: 'Çok Yüksek Sıvılaşma' },
+          { id: 'SK-02', name: 'Sondaj SK-02 (Cebrail / Rönesans Civarı)', lat: 36.2110, lon: 36.1540, site: 'ZE', vs30: 175, lpi: 22.1, cat: 'Çok Yüksek Sıvılaşma' },
+          { id: 'SK-03', name: 'Sondaj SK-03 (Atatürk Parkı Sahra Alanı)', lat: 36.2005, lon: 36.1545, site: 'ZD', vs30: 245, lpi: 8.6, cat: 'Yüksek Sıvılaşma' },
+          { id: 'SK-04', name: 'Sondaj SK-04 (Kurtuluş Caddesi & Tarihi Merkez)', lat: 36.2040, lon: 36.1630, site: 'ZC', vs30: 395, lpi: 2.1, cat: 'Düşük Sıvılaşma' },
+          { id: 'SK-05', name: 'Sondaj SK-05 (Habib-i Neccar Dağ Yamacı)', lat: 36.1980, lon: 36.1720, site: 'ZA', vs30: 840, lpi: 0.0, cat: 'Sıvılaşma Riski Yok' },
+          { id: 'SK-06', name: 'Sondaj SK-06 (Defne / Armutlu Girişi)', lat: 36.1920, lon: 36.1510, site: 'ZD', vs30: 210, lpi: 14.2, cat: 'Yüksek Sıvılaşma' },
+        ];
 
   return {
     type: 'FeatureCollection',
@@ -1268,7 +1750,8 @@ export async function fetchBoreholeDetail(boreholeId: string, pgaG: number = 1.0
 export async function fetchWavePropagationState(
   elapsedSec: number,
   pgaG: number = 1.05,
-  epicenter: [number, number] = [37.043, 37.288]
+  epicenter: [number, number] = [37.043, 37.288],
+  region: string = 'antakya'
 ): Promise<WavePropagationState> {
   try {
     const res = await fetch(`${API_BASE_URL}/api/v1/simulation/wavefront`, {
@@ -1279,6 +1762,7 @@ export async function fetchWavePropagationState(
         pga_g: pgaG,
         epicenter_lon: epicenter[0],
         epicenter_lat: epicenter[1],
+        region,
       }),
     });
     if (res.ok) {
@@ -1341,13 +1825,29 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
   liquefaction: GeoJSON.FeatureCollection;
   metrics: HazardMetrics;
   isLiveApi: boolean;
+  cityScale: CityScaleState | null;
 }> {
   const isLive = await checkApiHealth();
+  const desktopMode = isTauriDesktop();
+  const region: 'antakya' | 'istanbul' =
+    scenario.region ?? (scenario.id === 'marmara' ? 'istanbul' : 'antakya');
+  const stationEventKey =
+    scenario.id === 'elbistan' ? 'elbistan' : scenario.id === 'defne' ? 'defne' : 'pazarcik';
 
-  // 1. ShakeMap
+  const targetCenter: [number, number] =
+    scenario.id === 'marmara'
+      ? [28.877, 40.980]
+      : scenario.id === 'custom' &&
+          getDistanceKm(scenario.epicenter[0], scenario.epicenter[1], 36.160, 36.202) > 80
+        ? scenario.epicenter
+        : [36.160, 36.202];
+
+  // 1. ShakeMap + Full-City Rust Risk Engine (in parallel when live/desktop)
+  const cityPromise: Promise<CityScaleAssessResponse | null> =
+    isLive || desktopMode ? runCityScaleAssessment(region, scenario) : Promise.resolve(null);
   const shakeMap = await getShakeMapData(scenario);
 
-  // Derive local PGA in Antakya [36.160, 36.202]
+  // Derive local PGA at target evaluation center [lon, lat]
   let localPga = customPga;
   if (localPga === undefined) {
     let nearestDistSq = Infinity;
@@ -1356,7 +1856,8 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
       for (const f of shakeMap.features) {
         if (f.geometry && f.geometry.type === 'Point') {
           const coords = (f.geometry as GeoJSON.Point).coordinates;
-          const dSq = Math.pow(coords[0] - 36.160, 2) + Math.pow(coords[1] - 36.202, 2);
+          const dSq =
+            Math.pow(coords[0] - targetCenter[0], 2) + Math.pow(coords[1] - targetCenter[1], 2);
           if (dSq < nearestDistSq) {
             nearestDistSq = dSq;
             sampledPga = f.properties?.pga_g;
@@ -1364,10 +1865,10 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
         }
       }
     }
-    if (sampledPga !== undefined && nearestDistSq < 0.15) {
+    if (sampledPga !== undefined && nearestDistSq < 0.25) {
       localPga = sampledPga;
     } else {
-      const faultDist = getFaultDistanceKm(36.160, 36.202, scenario);
+      const faultDist = getFaultDistanceKm(targetCenter[0], targetCenter[1], scenario);
       localPga = computePGA(scenario.magnitude, scenario.depthKm, faultDist);
     }
   }
@@ -1376,17 +1877,66 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
   // 2. InSAR DPM
   const insarRes = await getInsarDpmData(scenario);
 
-  // 3. Buildings
-  const buildingRes = await getBuildingDamageData(localPga);
+  // 3. Full City Assessment (100% stock via Rust/MVT) + Fallback GeoJSON Buildings
+  const cityResult = await cityPromise;
+  let cityScale: CityScaleState | null = null;
+  let buildingRes: {
+    geojson: GeoJSON.FeatureCollection;
+    total: number;
+    collapsed: number;
+    fatalities: number;
+    buildingList?: BuildingInventoryItem[];
+  };
+  let initialCityList: BuildingInventoryItem[] = [];
+
+  if (cityResult && cityResult.total_buildings > 0) {
+    const tileTemplate = resolveTileUrlTemplate(
+      cityResult.region,
+      cityResult.scenario_id,
+      cityResult.tile_url_template
+    );
+    cityScale = {
+      region: cityResult.region,
+      scenarioId: cityResult.scenario_id,
+      tileUrlTemplate: tileTemplate,
+      totalBuildings: cityResult.total_buildings,
+      collapsedBuildings: Math.round(cityResult.collapsed_buildings),
+      estimatedFatalities: cityResult.estimated_fatalities,
+      economicLossUsd: cityResult.economic_loss_usd,
+      collapseP16: cityResult.collapse_p16,
+      collapseP84: cityResult.collapse_p84,
+      fatalitiesP16: cityResult.fatalities_p16,
+      fatalitiesP84: cityResult.fatalities_p84,
+      lossUsdP16: cityResult.loss_usd_p16,
+      lossUsdP84: cityResult.loss_usd_p84,
+    };
+    const paged = isLive
+      ? await queryCityBuildings(cityResult.region, {
+          scenario_id: cityResult.scenario_id,
+          limit: 120,
+          offset: 0,
+        })
+      : null;
+    initialCityList = paged?.items || [];
+    buildingRes = {
+      geojson: { type: 'FeatureCollection', features: [] },
+      total: cityResult.total_buildings,
+      collapsed: Math.round(cityResult.collapsed_buildings),
+      fatalities: cityResult.estimated_fatalities,
+      buildingList: initialCityList,
+    };
+  } else {
+    buildingRes = await getBuildingDamageData(localPga, region);
+  }
 
   // 4. Critical Infrastructure
-  const criticalInfrastructure = await getCriticalInfrastructureData(localPga);
+  const criticalInfrastructure = await getCriticalInfrastructureData(localPga, region);
 
   // 5. Geotechnical Boreholes
-  const boreholes = await fetchBoreholes(localPga);
+  const boreholes = await fetchBoreholes(localPga, region);
 
   // 5b. Underground Utility Lifelines Network (Water & Gas)
-  const utilities = await fetchUtilitiesNetwork(localPga);
+  const utilities = await fetchUtilitiesNetwork(localPga, region);
 
   // 5c. INSARAG / AFAD USAR Operations and Acoustic Pings
   const rawUsar = await getUsarIncidentGeoJson(localPga);
@@ -1396,40 +1946,49 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
   };
 
   // 5d. Structural Health Monitoring (SHM) IoT Sensors
-  const rawShm = await getShmStationsGeoJson(localPga);
+  const rawShm = await getShmStationsGeoJson(localPga, region);
   const shmSensors: GeoJSON.FeatureCollection = rawShm || {
     type: 'FeatureCollection',
     features: [],
   };
 
   // 6. Isochrones
-  const isochrones = await getIsochronesData(36.160, 36.202);
+  const isochrones = await getIsochronesData(targetCenter[0], targetCenter[1]);
 
-  // 7. MTA Faults & AFAD Stations
+  // 7. GEM/MTA Faults & AFAD/KOERI Stations
   const faultLines = await getActiveFaultsData();
-  const stations = await getStationsData();
+  const stations = await getStationsData(stationEventKey);
 
   // 8. Soil Liquefaction
-  const liquefaction = await getLiquefactionData(localPga);
+  const liquefaction = await getLiquefactionData(localPga, region, scenario.magnitude);
 
-  const collapsedPercent = (buildingRes.collapsed / buildingRes.total) * 100;
+  const effectiveMaxPga = cityResult && cityResult.max_pga_g > 0 ? cityResult.max_pga_g : localPga;
+  const effectiveMmi = pgaToMmi(effectiveMaxPga);
+  const collapsedPercent =
+    buildingRes.total > 0 ? (buildingRes.collapsed / buildingRes.total) * 100 : 0;
 
   const metrics: HazardMetrics = {
-    maxPga: parseFloat(localPga.toFixed(3)),
-    maxMmi: parseFloat(localMmi.toFixed(1)),
+    maxPga: parseFloat(effectiveMaxPga.toFixed(3)),
+    maxMmi: parseFloat(effectiveMmi.toFixed(1)),
     totalBuildings: buildingRes.total,
     collapsedBuildings: buildingRes.collapsed,
     collapsedPercent: parseFloat(collapsedPercent.toFixed(1)),
     estimatedFatalities: buildingRes.fatalities,
     severeCoherenceLossPercent: parseFloat((insarRes.severeRatio * 100).toFixed(1)),
     meanDpm: parseFloat(insarRes.meanDpm.toFixed(3)),
+    collapseP16: cityResult?.collapse_p16,
+    collapseP84: cityResult?.collapse_p84,
+    fatalitiesP16: cityResult?.fatalities_p16,
+    fatalitiesP84: cityResult?.fatalities_p84,
+    lossUsdP16: cityResult?.loss_usd_p16,
+    lossUsdP84: cityResult?.loss_usd_p84,
   };
 
   return {
     shakeMap,
     insarDpm: insarRes.geojson,
     buildings: buildingRes.geojson,
-    buildingList: (buildingRes as any).buildingList || [],
+    buildingList: (buildingRes as any).buildingList || initialCityList,
     criticalInfrastructure,
     boreholes,
     utilities,
@@ -1440,13 +1999,19 @@ export async function loadScenarioData(scenario: EarthquakeScenario, customPga?:
     stations,
     liquefaction,
     metrics,
-    isLiveApi: isLive,
+    isLiveApi: isLive || desktopMode,
+    cityScale,
   };
 }
 
-export async function getLiveSeismicEvents(): Promise<LiveSeismicEvent[]> {
+export async function getLiveSeismicEvents(
+  minMagnitude: number = 3.0,
+  region: string = 'antakya'
+): Promise<LiveSeismicEvent[]> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/seismic/live-events`);
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/seismic/live-events?min_magnitude=${minMagnitude}&region=${encodeURIComponent(region)}`
+    );
     if (res.ok) {
       const data = await res.json();
       return data.events || [];
@@ -1457,13 +2022,17 @@ export async function getLiveSeismicEvents(): Promise<LiveSeismicEvent[]> {
   return [];
 }
 
-export async function getScenarioComparisonMatrix(): Promise<{
+export async function getScenarioComparisonMatrix(
+  region: string = 'antakya'
+): Promise<{
   benchmark_count: number;
   target_region: string;
   comparisons: ScenarioComparisonItem[];
 }> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/scenarios/comparison-matrix`);
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/scenarios/comparison-matrix?region=${encodeURIComponent(region)}`
+    );
     if (res.ok) {
       return await res.json();
     }
@@ -1479,27 +2048,34 @@ export async function getScenarioComparisonMatrix(): Promise<{
 
 export function getExportDownloadUrl(
   type: 'damage' | 'boreholes' | 'facilities' | 'csv' | 'zip',
-  pgaG: number = 1.05
+  pgaG: number = 1.05,
+  region: string = 'antakya',
+  scenarioId?: string
 ): string {
+  const reg = encodeURIComponent(region);
+  const sidParam = scenarioId ? `&scenario_id=${encodeURIComponent(scenarioId)}` : '';
   switch (type) {
     case 'damage':
-      return `${API_BASE_URL}/api/v1/export/damage.geojson?pga_g=${pgaG}`;
+      return `${API_BASE_URL}/api/v1/export/damage.geojson?pga_g=${pgaG}&region=${reg}${sidParam}`;
     case 'boreholes':
-      return `${API_BASE_URL}/api/v1/export/boreholes.geojson`;
+      return `${API_BASE_URL}/api/v1/export/boreholes.geojson?region=${reg}`;
     case 'facilities':
-      return `${API_BASE_URL}/api/v1/export/critical-facilities.geojson?pga_g=${pgaG}`;
+      return `${API_BASE_URL}/api/v1/export/critical-facilities.geojson?pga_g=${pgaG}&region=${reg}`;
     case 'csv':
-      return `${API_BASE_URL}/api/v1/export/disaster-summary.csv?pga_g=${pgaG}`;
+      return `${API_BASE_URL}/api/v1/export/disaster-summary.csv?pga_g=${pgaG}&region=${reg}${sidParam}`;
     case 'zip':
-      return `${API_BASE_URL}/api/v1/export/scenario-pack.zip?pga_g=${pgaG}`;
+      return `${API_BASE_URL}/api/v1/export/scenario-pack.zip?pga_g=${pgaG}&region=${reg}${sidParam}`;
   }
 }
 
 export async function fetchUtilitiesNetwork(
-  pgaG: number = 1.05
+  pgaG: number = 1.05,
+  region: string = 'antakya'
 ): Promise<GeoJSON.FeatureCollection> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/utilities/network?pga_g=${pgaG}`);
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/utilities/network?pga_g=${pgaG}&region=${encodeURIComponent(region)}`
+    );
     if (res.ok) {
       return await res.json();
     }
@@ -1553,10 +2129,13 @@ export async function fetchUtilitiesNetwork(
 }
 
 export async function getUtilitiesSummary(
-  pgaG: number = 1.05
+  pgaG: number = 1.05,
+  region: string = 'antakya'
 ): Promise<UtilityNetworkSummary | null> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/utilities/summary?pga_g=${pgaG}`);
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/utilities/summary?pga_g=${pgaG}&region=${encodeURIComponent(region)}`
+    );
     if (res.ok) {
       return await res.json();
     }
@@ -1567,8 +2146,23 @@ export async function getUtilitiesSummary(
 }
 
 export async function getDebrisLogistics(
-  pgaG: number = 1.05
+  pgaG: number = 1.05,
+  region?: 'antakya' | 'istanbul',
+  magnitude?: number
 ): Promise<DebrisLogisticsResponse | null> {
+  if (region) {
+    try {
+      const mag = magnitude ?? (region === 'istanbul' ? 7.5 : 7.8);
+      const panelRes = await fetch(
+        `${API_BASE_URL}/api/v1/city/operations/${region}/panel/debris?magnitude=${mag}`
+      );
+      if (panelRes.ok) {
+        return await panelRes.json();
+      }
+    } catch {
+      // fall through
+    }
+  }
   try {
     const res = await fetch(`${API_BASE_URL}/api/v1/logistics/debris-dispatch?pga_g=${pgaG}`);
     if (res.ok) {
@@ -1582,11 +2176,12 @@ export async function getDebrisLogistics(
 
 export async function getSecondaryHazards(
   pgaG: number = 1.05,
-  windSpeed: number = 22.0
+  windSpeed: number = 22.0,
+  region: string = 'antakya'
 ): Promise<SecondaryHazardsResponse | null> {
   try {
     const res = await fetch(
-      `${API_BASE_URL}/api/v1/hazards/secondary-cascade?pga_g=${pgaG}&wind_speed_km_h=${windSpeed}`
+      `${API_BASE_URL}/api/v1/hazards/secondary-cascade?pga_g=${pgaG}&wind_speed_km_h=${windSpeed}&region=${encodeURIComponent(region)}`
     );
     if (res.ok) {
       return await res.json();
@@ -1682,8 +2277,23 @@ export async function applyGroundRemediation(params: {
 }
 
 export async function getUsarIncidentBoard(
-  pgaG: number = 1.05
+  pgaG: number = 1.05,
+  region?: 'antakya' | 'istanbul',
+  magnitude?: number
 ): Promise<UsarIncidentBoardData | null> {
+  if (region) {
+    try {
+      const mag = magnitude ?? (region === 'istanbul' ? 7.5 : 7.8);
+      const panelRes = await fetch(
+        `${API_BASE_URL}/api/v1/city/operations/${region}/panel/usar?magnitude=${mag}`
+      );
+      if (panelRes.ok) {
+        return await panelRes.json();
+      }
+    } catch {
+      // fall through
+    }
+  }
   try {
     const res = await fetch(`${API_BASE_URL}/api/v1/sar/incident-board?pga_g=${pgaG}`);
     if (res.ok) {
@@ -1709,9 +2319,14 @@ export async function getUsarIncidentGeoJson(
   return null;
 }
 
-export async function getShmStations(pgaG: number = 1.05): Promise<ShmStationData[]> {
+export async function getShmStations(
+  pgaG: number = 1.05,
+  region: string = 'antakya'
+): Promise<ShmStationData[]> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/shm/stations?pga_g=${pgaG}`);
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/shm/stations?pga_g=${pgaG}&region=${encodeURIComponent(region)}`
+    );
     if (res.ok) {
       return await res.json();
     }
@@ -1722,10 +2337,13 @@ export async function getShmStations(pgaG: number = 1.05): Promise<ShmStationDat
 }
 
 export async function getShmStationsGeoJson(
-  pgaG: number = 1.05
+  pgaG: number = 1.05,
+  region: string = 'antakya'
 ): Promise<GeoJSON.FeatureCollection | null> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/shm/stations-geojson?pga_g=${pgaG}`);
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/shm/stations-geojson?pga_g=${pgaG}&region=${encodeURIComponent(region)}`
+    );
     if (res.ok) {
       return await res.json();
     }
@@ -1735,9 +2353,14 @@ export async function getShmStationsGeoJson(
   return null;
 }
 
-export async function getShmNetworkSummary(pgaG: number = 1.05): Promise<ShmNetworkSummaryData | null> {
+export async function getShmNetworkSummary(
+  pgaG: number = 1.05,
+  region: string = 'antakya'
+): Promise<ShmNetworkSummaryData | null> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/shm/summary?pga_g=${pgaG}`);
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/shm/summary?pga_g=${pgaG}&region=${encodeURIComponent(region)}`
+    );
     if (res.ok) {
       return await res.json();
     }
@@ -1751,11 +2374,12 @@ export const getShmSummary = getShmNetworkSummary;
 
 export async function getShmTelemetry(
   stationId: string,
-  pgaG: number = 1.05
+  pgaG: number = 1.05,
+  region: string = 'all'
 ): Promise<ShmTelemetryDetailData | null> {
   try {
     const res = await fetch(
-      `${API_BASE_URL}/api/v1/shm/telemetry/${encodeURIComponent(stationId)}?pga_g=${pgaG}`
+      `${API_BASE_URL}/api/v1/shm/telemetry/${encodeURIComponent(stationId)}?pga_g=${pgaG}&region=${encodeURIComponent(region)}`
     );
     if (res.ok) {
       return await res.json();
@@ -1768,11 +2392,13 @@ export async function getShmTelemetry(
 
 export async function getStratigraphyProfile(
   lat: number = 36.202,
-  lon: number = 36.160
+  lon: number = 36.160,
+  region?: string
 ): Promise<SyntheticBoreholeProfileData | null> {
   try {
+    const regParam = region ? `&region=${encodeURIComponent(region)}` : '';
     const res = await fetch(
-      `${API_BASE_URL}/api/v1/geotech/stratigraphy/profile?lat=${lat}&lon=${lon}`
+      `${API_BASE_URL}/api/v1/geotech/stratigraphy/profile?lat=${lat}&lon=${lon}${regParam}`
     );
     if (res.ok) {
       return await res.json();
@@ -1783,9 +2409,13 @@ export async function getStratigraphyProfile(
   return null;
 }
 
-export async function getStratigraphyFence(): Promise<FenceDiagramResultData | null> {
+export async function getStratigraphyFence(
+  region: string = 'antakya'
+): Promise<FenceDiagramResultData | null> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/geotech/stratigraphy/3d-fence`);
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/geotech/stratigraphy/3d-fence?region=${encodeURIComponent(region)}`
+    );
     if (res.ok) {
       return await res.json();
     }
@@ -1796,12 +2426,375 @@ export async function getStratigraphyFence(): Promise<FenceDiagramResultData | n
 }
 
 export async function getShelterOptimization(
-  pgaG: number = 1.05
+  pgaG: number = 1.05,
+  region?: 'antakya' | 'istanbul',
+  magnitude?: number
 ): Promise<ShelterOptimizationPlanData | null> {
+  if (region) {
+    try {
+      const mag = magnitude ?? (region === 'istanbul' ? 7.5 : 7.8);
+      const panelRes = await fetch(
+        `${API_BASE_URL}/api/v1/city/operations/${region}/panel/shelter?magnitude=${mag}`
+      );
+      if (panelRes.ok) {
+        return await panelRes.json();
+      }
+    } catch {
+      // fall through
+    }
+  }
   try {
     const res = await fetch(`${API_BASE_URL}/api/v1/shelter/optimization?pga_g=${pgaG}`);
     if (res.ok) {
       return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function fetchRealEvacuationRoute(params: {
+  origin_lon: number;
+  origin_lat: number;
+  dest_lon: number;
+  dest_lat: number;
+  pga_g: number;
+  debris_cleared: boolean;
+  region?: 'antakya' | 'istanbul';
+}): Promise<RealEvacuationRouteResponse | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/routing/evacuate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        origin_lon: params.origin_lon,
+        origin_lat: params.origin_lat,
+        dest_lon: params.dest_lon,
+        dest_lat: params.dest_lat,
+        pga_g: params.pga_g,
+        debris_cleared: params.debris_cleared,
+        region: params.region ?? 'antakya',
+        num_realizations: 80,
+      }),
+    });
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function fetchTopographicTransect(
+  coords?: Array<[number, number]>,
+  pgaG: number = 1.05,
+  region: string = 'antakya'
+): Promise<TopographicTransectResponse | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/geotech/transect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        coords: coords && coords.length >= 2 ? coords : null,
+        num_points: 60,
+        pga_g: pgaG,
+        region,
+      }),
+    });
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function fetchServerResponseSpectrum(params: {
+  magnitude: number;
+  depth_km: number;
+  lat: number;
+  lon: number;
+  epicenter_lat?: number;
+  epicenter_lon?: number;
+  vs30?: number;
+}): Promise<ServerResponseSpectrumResponse | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/shakemap/response-spectrum`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        magnitude: params.magnitude,
+        depth_km: params.depth_km,
+        lat: params.lat,
+        lon: params.lon,
+        epicenter_lat: params.epicenter_lat,
+        epicenter_lon: params.epicenter_lon,
+        vs30: params.vs30 ?? 360.0,
+        s_ds: 1.5,
+        s_d1: 0.45,
+      }),
+    });
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function fetchDataProvenance(): Promise<DataProvenanceResponse | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/data/provenance`);
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function runAftershockSequence(params: {
+  region: 'antakya' | 'istanbul';
+  base_scenario_id: string;
+  aftershock_mag: number;
+  fault_trace?: Array<[number, number]>;
+  occupancy?: 'NIGHT' | 'DAY' | 'COMMUTE';
+  enable_directivity?: boolean;
+}): Promise<AftershockSequenceResponse | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/city/aftershock-sequence`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    if (res.ok) {
+      return (await res.json()) as AftershockSequenceResponse;
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function optimizeCityRetrofit(params: {
+  region: 'antakya' | 'istanbul';
+  scenario_id?: string;
+  budget_usd: number;
+  strategy: string;
+  max_clusters?: number;
+}): Promise<RetrofitOptimizeResponse | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/city/retrofit-optimize`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        region: params.region,
+        scenario_id: params.scenario_id ?? 'default',
+        budget_usd: params.budget_usd,
+        strategy: params.strategy,
+        max_clusters: params.max_clusters ?? 30,
+      }),
+    });
+    if (res.ok) {
+      return (await res.json()) as RetrofitOptimizeResponse;
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function fetchCityMultiHazard(params: {
+  region: 'antakya' | 'istanbul';
+  scenario_id?: string;
+  tsunami_runup_m: number;
+  wind_speed_kmh: number;
+  wind_dir_deg?: number;
+}): Promise<CityMultiHazardResponse | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/city/multi-hazard`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        region: params.region,
+        scenario_id: params.scenario_id ?? 'default',
+        tsunami_runup_m: params.tsunami_runup_m,
+        wind_speed_kmh: params.wind_speed_kmh,
+        wind_dir_deg: params.wind_dir_deg ?? 270,
+      }),
+    });
+    if (res.ok) {
+      return (await res.json()) as CityMultiHazardResponse;
+    }
+    notifyApiError(`Çoklu tehlike hesabı başarısız (HTTP ${res.status})`);
+  } catch {
+    notifyApiError('Çoklu tehlike servisine ulaşılamadı');
+  }
+  return null;
+}
+
+export async function submitFieldInspection(
+  params: {
+    region: string;
+    building_id: string;
+    atc20_tag: 'GREEN' | 'YELLOW' | 'RED';
+    observed_ds: number;
+    inspector_id?: string;
+    predicted_collapse_prob?: number;
+    notes?: string;
+  },
+  onStatus?: (status: number) => void
+): Promise<FieldInspectionRecord | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/field/inspections`, {
+      method: 'POST',
+      headers: buildApiHeaders(true),
+      body: JSON.stringify(params),
+    });
+    onStatus?.(res.status);
+    if (res.ok) {
+      return (await res.json()) as FieldInspectionRecord;
+    }
+    notifyApiError(
+      res.status === 401
+        ? 'Saha denetimi kaydetmek için geçerli X-API-Key gerekli (HTTP 401)'
+        : `Saha denetimi kaydedilemedi (HTTP ${res.status})`
+    );
+  } catch {
+    notifyApiError('Saha denetim servisine bağlanılamadı');
+  }
+  return null;
+}
+
+export async function listFieldInspections(
+  region?: string,
+  limit: number = 50,
+  onStatus?: (status: number) => void
+): Promise<FieldInspectionRecord[]> {
+  try {
+    const qs = new URLSearchParams({ limit: String(limit) });
+    if (region) qs.set('region', region);
+    const res = await fetch(`${API_BASE_URL}/api/v1/field/inspections?${qs.toString()}`, {
+      headers: buildApiHeaders(false),
+    });
+    onStatus?.(res.status);
+    if (res.ok) {
+      const data = await res.json();
+      return (data.items || []) as FieldInspectionRecord[];
+    }
+    if (res.status === 401) {
+      notifyApiError('Saha kayıtlarına erişim için X-API-Key gerekli (HTTP 401)');
+    }
+  } catch {
+    // fallback
+  }
+  return [];
+}
+
+export async function fetchFieldCalibration(
+  region: string,
+  onStatus?: (status: number) => void
+): Promise<FieldCalibrationResponse | null> {
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/field/calibration?region=${encodeURIComponent(region)}`,
+      { headers: buildApiHeaders(false) }
+    );
+    onStatus?.(res.status);
+    if (res.ok) {
+      return (await res.json()) as FieldCalibrationResponse;
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function fetchAntakya2023Validation(
+  threshold: number = 0.5,
+  fastMode: boolean = true,
+  refresh: boolean = false
+): Promise<ValidationResponse | null> {
+  try {
+    const qs = new URLSearchParams({
+      threshold: threshold.toFixed(2),
+      fast_mode: String(fastMode),
+      refresh: String(refresh),
+    });
+    const res = await fetch(`${API_BASE_URL}/api/v1/validation/antakya-2023?${qs.toString()}`);
+    if (res.ok) {
+      return (await res.json()) as ValidationResponse;
+    }
+    notifyApiError(`Doğrulama kıyaslaması alınamadı (HTTP ${res.status})`);
+  } catch {
+    notifyApiError('Doğrulama servisine ulaşılamadı');
+  }
+  return null;
+}
+
+export async function fetchCityRegions(): Promise<CityRegionDescriptor[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/city/regions`);
+    if (res.ok) {
+      const data = await res.json();
+      return (data.regions || []) as CityRegionDescriptor[];
+    }
+  } catch {
+    // fallback
+  }
+  return [];
+}
+
+export async function submitRegionIngest(params: {
+  region: string;
+  bbox?: [number, number, number, number];
+}): Promise<CityIngestJobStatus | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/city/regions/ingest`, {
+      method: 'POST',
+      headers: buildApiHeaders(true),
+      body: JSON.stringify(params),
+    });
+    if (res.ok) {
+      return (await res.json()) as CityIngestJobStatus;
+    }
+    const errBody = await res.json().catch(() => null);
+    notifyApiError(
+      errBody?.detail
+        ? `Bölge indirme hatası: ${errBody.detail}`
+        : `Bölge indirme başlatılamadı (HTTP ${res.status})`
+    );
+  } catch {
+    notifyApiError('Bölge indirme servisine ulaşılamadı');
+  }
+  return null;
+}
+
+export async function fetchCityJobStatus(jobId: string): Promise<CityIngestJobStatus | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/city/jobs/${encodeURIComponent(jobId)}`);
+    if (res.ok) {
+      return (await res.json()) as CityIngestJobStatus;
+    }
+  } catch {
+    // fallback
+  }
+  return null;
+}
+
+export async function fetch2023MultiEventStationBenchmark(
+  refresh: boolean = false
+): Promise<MultiEvent2023BenchmarkResponse | null> {
+  try {
+    const qs = refresh ? '?refresh=true' : '';
+    const res = await fetch(`${API_BASE_URL}/api/v1/validation/2023-stations${qs}`);
+    if (res.ok) {
+      return (await res.json()) as MultiEvent2023BenchmarkResponse;
     }
   } catch {
     // fallback

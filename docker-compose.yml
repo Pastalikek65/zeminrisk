@@ -27,7 +27,24 @@ services:
       DATABASE_URL: postgresql://postgres:zeminrisk_dev_password@db:5432/zeminrisk
     ports:
       - "3000:3000"
-    command: ["--save-config", "/config/martin.yaml"]
+    command: ["--default-srid", "4326"]
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: zeminrisk-api
+    profiles: ["app"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:zeminrisk_dev_password@db:5432/zeminrisk
+      ZEMIN_DATA_DIR: /app/data/prod
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
 
   minio:
     image: minio/minio:RELEASE.2024-06-13T22-53-53Z

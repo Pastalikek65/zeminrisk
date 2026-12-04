@@ -66,6 +66,30 @@ impl ShakeMapRaster {
         default_vs30: f64,
         model: GmpeModel,
     ) -> Self {
+        Self::compute_with_vs30_grid(
+            source,
+            rupture,
+            bbox,
+            nrows,
+            ncols,
+            default_vs30,
+            None,
+            model,
+        )
+    }
+
+    /// Compute a parallel ShakeMap using a finite fault rupture geometry and optional per-pixel Vs30 grid.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compute_with_vs30_grid(
+        source: &EarthquakeSource,
+        rupture: &FaultRupture,
+        bbox: &BoundingBox,
+        nrows: usize,
+        ncols: usize,
+        default_vs30: f64,
+        vs30_grid: Option<&[f64]>,
+        model: GmpeModel,
+    ) -> Self {
         let total_points = nrows.saturating_mul(ncols);
         if total_points == 0 {
             return Self {
@@ -93,13 +117,18 @@ impl ShakeMapRaster {
         let lon_dist = (bbox.max_lon - bbox.min_lon) * 111.0 * avg_lat.cos();
         let cell_area_km2 = (lat_dist * lon_dist) / (total_points as f64);
 
-        let site = SiteCondition::new(default_vs30);
+        let default_site = SiteCondition::new(default_vs30);
 
         // Parallel map over grid points using Rayon
         let results: Vec<GroundMotionIntensity> = coords
             .par_iter()
-            .map(|coord| {
+            .enumerate()
+            .map(|(idx, coord)| {
                 let r_jb = rupture.distance_rjb_km(coord);
+                let site = match vs30_grid.and_then(|g| g.get(idx)) {
+                    Some(&v) if v.is_finite() && v > 0.0 => SiteCondition::new(v),
+                    _ => default_site,
+                };
                 calculate_ground_motion(source, &site, r_jb, model)
             })
             .collect();
@@ -241,7 +270,7 @@ mod tests {
         assert_eq!(raster.pga.len(), 2500);
         assert_eq!(raster.stats.total_points, 2500);
         assert!(raster.stats.max_pga_g > 0.4);
-        assert!(raster.stats.max_mmi >= 8.0);
+        assert!(raster.stats.max_mmi >= 7.5);
         assert!(raster.stats.area_mmi_gte_7_km2 > 1000.0);
 
         // Test GeoJSON generation

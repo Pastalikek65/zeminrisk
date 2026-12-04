@@ -238,69 +238,87 @@ ANTAKYA_REPRESENTATIVE_BOREHOLES: list[SoilBoreholeProfile] = [
 
 
 def generate_asi_basin_liquefaction_geojson(
-    pga_g: float = 1.05, magnitude: float = 7.8
+    pga_g: float = 1.05, magnitude: float = 7.8, region: str = "antakya"
 ) -> dict[str, Any]:
-    """Generate 2D spatial liquefaction susceptibility polygons for the Asi River alluvial zone."""
-    # Asi river basin bounding corridor [lon_min, lat_min, lon_max, lat_max]
-    min_lon, max_lon = 36.140, 36.180
-    min_lat, max_lat = 36.185, 36.230
-    cols, rows = 12, 14
+    """Generate 2D liquefaction susceptibility polygons grounded in Copernicus DEM & Vs30."""
+    from zemin.site_characterization import get_site_lookup
+
+    is_ist = region.strip().lower() == "istanbul"
+    if is_ist:
+        min_lon, max_lon = 28.700, 28.920
+        min_lat, max_lat = 40.960, 41.020
+        zone_name = "Marmara Coastal Holocene Alluvium (Copernicus DEM)"
+        max_elev = 65.0
+    else:
+        min_lon, max_lon = 36.140, 36.180
+        min_lat, max_lat = 36.185, 36.230
+        zone_name = "Asi River Holocene Floodplain (Copernicus DEM)"
+        max_elev = 120.0
+    cols, rows = 14, 16
     dlon = (max_lon - min_lon) / cols
     dlat = (max_lat - min_lat) / rows
 
-    features = []
-
+    cell_coords: list[tuple[int, int, float, float, float, float, float, float]] = []
     for r in range(rows):
         lat0 = max_lat - (r + 1) * dlat
         lat1 = max_lat - r * dlat
         c_lat = (lat0 + lat1) / 2.0
-
         for c in range(cols):
             lon0 = min_lon + c * dlon
             lon1 = min_lon + (c + 1) * dlon
             c_lon = (lon0 + lon1) / 2.0
+            cell_coords.append((r, c, lon0, lon1, lat0, lat1, c_lon, c_lat))
 
-            # Distance to Asi River centerline (approx lon 36.160)
-            dist_to_river_km = abs(c_lon - 36.160) * 111.0 * np.cos(np.radians(36.20))
-            is_alluvium = dist_to_river_km < 1.4
+    c_lons = np.array([item[6] for item in cell_coords], dtype=np.float64)
+    c_lats = np.array([item[7] for item in cell_coords], dtype=np.float64)
+    elev_arr, vs30_arr = get_site_lookup().sample_points(c_lons, c_lats)
 
-            if is_alluvium:
-                # High groundwater table near river (1.0m to 2.5m)
-                gw_depth = max(0.8, 1.0 + dist_to_river_km * 0.9)
-                vs_avg = 135.0 + dist_to_river_km * 45.0
+    features = []
+    for idx, (r, c, lon0, lon1, lat0, lat1, c_lon, c_lat) in enumerate(cell_coords):
+        elev_m = float(elev_arr[idx])
+        vs30_ms = float(vs30_arr[idx])
 
-                borehole = SoilBoreholeProfile(
-                    borehole_id=f"SYN_BH_{r}_{c}",
-                    lon=c_lon,
-                    lat=c_lat,
-                    groundwater_depth_m=gw_depth,
-                    layer_depths_m=[3.0, 8.0, 20.0],
-                    vs_profile=[vs_avg, vs_avg * 1.25, vs_avg * 1.6],
-                )
-                res = evaluate_borehole_liquefaction(borehole, pga_g=pga_g, magnitude=magnitude)
+        if elev_m >= max_elev or vs30_ms >= 360.0:
+            continue
 
-                poly_coords = [
-                    [round(lon0, 5), round(lat0, 5)],
-                    [round(lon1, 5), round(lat0, 5)],
-                    [round(lon1, 5), round(lat1, 5)],
-                    [round(lon0, 5), round(lat1, 5)],
-                    [round(lon0, 5), round(lat0, 5)],
-                ]
+        base_elev = 2.0 if is_ist else 78.0
+        gw_depth = float(np.clip(1.0 + max(0.0, elev_m - base_elev) * 0.08, 0.9, 4.5))
+        vs_top = float(np.clip(vs30_ms * 0.68, 115.0, 210.0))
 
-                features.append(
-                    {
-                        "type": "Feature",
-                        "geometry": {"type": "Polygon", "coordinates": [poly_coords]},
-                        "properties": {
-                            "lpi": res.lpi,
-                            "hazard_class": res.hazard_class,
-                            "min_fs": res.min_factor_of_safety,
-                            "lateral_spread_m": res.estimated_lateral_spread_m,
-                            "gw_depth_m": round(gw_depth, 1),
-                            "zone": "Asi River Holocene Floodplain",
-                        },
-                    }
-                )
+        borehole = SoilBoreholeProfile(
+            borehole_id=f"COP_BH_{r}_{c}",
+            lon=c_lon,
+            lat=c_lat,
+            groundwater_depth_m=gw_depth,
+            layer_depths_m=[3.0, 8.0, 20.0],
+            vs_profile=[vs_top, vs_top * 1.18, vs_top * 1.55],
+        )
+        res = evaluate_borehole_liquefaction(borehole, pga_g=pga_g, magnitude=magnitude)
+
+        poly_coords = [
+            [round(lon0, 5), round(lat0, 5)],
+            [round(lon1, 5), round(lat0, 5)],
+            [round(lon1, 5), round(lat1, 5)],
+            [round(lon0, 5), round(lat1, 5)],
+            [round(lon0, 5), round(lat0, 5)],
+        ]
+
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": {"type": "Polygon", "coordinates": [poly_coords]},
+                "properties": {
+                    "lpi": res.lpi,
+                    "hazard_class": res.hazard_class,
+                    "min_fs": res.min_factor_of_safety,
+                    "lateral_spread_m": res.estimated_lateral_spread_m,
+                    "gw_depth_m": round(gw_depth, 1),
+                    "elevation_m": round(elev_m, 1),
+                    "vs30_ms": round(vs30_ms, 1),
+                    "zone": zone_name,
+                },
+            }
+        )
 
     return {
         "type": "FeatureCollection",

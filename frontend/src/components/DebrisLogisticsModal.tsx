@@ -22,12 +22,16 @@ interface DebrisLogisticsModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentPga: number;
+  activeRegion?: 'antakya' | 'istanbul';
+  magnitude?: number;
 }
 
 export const DebrisLogisticsModal: React.FC<DebrisLogisticsModalProps> = ({
   isOpen,
   onClose,
   currentPga,
+  activeRegion = 'antakya',
+  magnitude,
 }) => {
   const [data, setData] = useState<DebrisLogisticsResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
@@ -36,11 +40,11 @@ export const DebrisLogisticsModal: React.FC<DebrisLogisticsModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setLoading(true);
-      getDebrisLogistics(currentPga)
+      getDebrisLogistics(currentPga, activeRegion, magnitude)
         .then((res) => setData(res))
         .finally(() => setLoading(false));
     }
-  }, [isOpen, currentPga]);
+  }, [isOpen, currentPga, activeRegion, magnitude]);
 
   if (!isOpen) return null;
 
@@ -61,7 +65,7 @@ export const DebrisLogisticsModal: React.FC<DebrisLogisticsModalProps> = ({
                 </span>
               </h2>
               <p className="text-xs text-slate-400">
-                Antakya 4 Sektör Enkaz Hacmi, Kamyon/Ekskavatör İhtiyacı ve Döküm Sahası Kapasiteleri
+                {activeRegion === 'istanbul' ? 'İstanbul' : 'Antakya'} H3 Enkaz Hacmi, Kamyon/Ekskavatör İhtiyacı ve Döküm Sahası Kapasiteleri
               </p>
             </div>
           </div>

@@ -51,6 +51,17 @@ data/cache/
 data/raw/
 data/interim/
 data/processed/
+!data/real/manifest.json
+!data/real/*.parquet
+!data/real/*.tif
+!data/real/*.geojson
+!data/real/*.json
+data/real/afad_live_cache.json
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+crates/zemin-desktop/gen/schemas/
 
 # Node / Frontend
 node_modules/

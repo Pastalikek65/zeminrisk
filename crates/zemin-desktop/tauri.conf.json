@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ZeminRisk",
+  "version": "0.1.0",
+  "identifier": "tr.gov.afad.zeminrisk",
+  "build": {
+    "frontendDist": "../../frontend/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "ZeminRisk — Şehir Ölçekli Sismik Dijital İkiz",
+        "width": 1440,
+        "height": 900,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: zemin-dem: http://zemin-dem.localhost https://server.arcgisonline.com https://basemaps.cartocdn.com https://tile.opentopomap.org; connect-src 'self' http://localhost:* http://127.0.0.1:* zemin-tile: http://zemin-tile.localhost zemin-dem: http://zemin-dem.localhost https://server.arcgisonline.com https://basemaps.cartocdn.com https://tile.opentopomap.org; font-src 'self' data:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      }
+    }
+  }
+}

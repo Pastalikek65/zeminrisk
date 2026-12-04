@@ -18,21 +18,29 @@ interface LiveSeismicDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectEventForSimulation: (event: LiveSeismicEvent) => void;
+  activeRegion?: 'antakya' | 'istanbul';
 }
 
 export const LiveSeismicDrawer: React.FC<LiveSeismicDrawerProps> = ({
   isOpen,
   onClose,
   onSelectEventForSimulation,
+  activeRegion = 'antakya',
 }) => {
   const [events, setEvents] = useState<LiveSeismicEvent[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [lastRefreshed, setLastRefreshed] = useState<string>('');
+  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'AFAD' | 'EMSC' | 'USGS'>('ALL');
+
+  const filteredEvents = events.filter((ev) => {
+    if (sourceFilter === 'ALL') return true;
+    return ev.source.toUpperCase().includes(sourceFilter);
+  });
 
   const loadEvents = async () => {
     setLoading(true);
     try {
-      const data = await getLiveSeismicEvents();
+      const data = await getLiveSeismicEvents(3.0, activeRegion);
       setEvents(data);
       const now = new Date();
       setLastRefreshed(now.toLocaleTimeString('tr-TR'));
@@ -45,7 +53,7 @@ export const LiveSeismicDrawer: React.FC<LiveSeismicDrawerProps> = ({
     if (isOpen) {
       loadEvents();
     }
-  }, [isOpen]);
+  }, [isOpen, activeRegion]);
 
   if (!isOpen) return null;
 
@@ -63,7 +71,7 @@ export const LiveSeismicDrawer: React.FC<LiveSeismicDrawerProps> = ({
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
             </h2>
             <p className="text-[11px] text-slate-400">
-              AFAD / KOERI / USGS Gerçek Zamanlı Deprem Akışı
+              T.C. AFAD API v2 • EMSC • USGS Gerçek Zamanlı Akış
             </p>
           </div>
         </div>
@@ -85,30 +93,47 @@ export const LiveSeismicDrawer: React.FC<LiveSeismicDrawerProps> = ({
         </div>
       </div>
 
-      {/* Subheader info bar */}
-      <div className="px-5 py-2.5 bg-slate-900/40 border-b border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
-        <span className="flex items-center gap-1.5">
-          <Clock className="w-3.5 h-3.5 text-slate-500" />
-          Son Güncelleme: {lastRefreshed || 'Yükleniyor...'}
-        </span>
-        <span className="text-[11px] font-mono bg-slate-800/70 px-2 py-0.5 rounded text-slate-300">
-          Hedef: Antakya Havzası (Vs30: 220 m/s)
-        </span>
+      {/* Subheader info & source filter bar */}
+      <div className="px-5 py-2.5 bg-slate-900/40 border-b border-slate-800/80 space-y-2 text-xs text-slate-400">
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-slate-500" />
+            Son Güncelleme: {lastRefreshed || 'Yükleniyor...'}
+          </span>
+          <span className="text-[11px] font-mono bg-slate-800/70 px-2 py-0.5 rounded text-slate-300">
+            Referans: Antakya (Vs30: 220 m/s)
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          {(['ALL', 'AFAD', 'EMSC', 'USGS'] as const).map((srcKey) => (
+            <button
+              key={srcKey}
+              onClick={() => setSourceFilter(srcKey)}
+              className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
+                sourceFilter === srcKey
+                  ? 'bg-sky-500 text-white'
+                  : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {srcKey === 'ALL' ? `Tümü (${events.length})` : srcKey}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Events List */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
-        {loading && events.length === 0 ? (
+        {loading && filteredEvents.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-48 text-slate-400 text-xs">
             <RefreshCw className="w-6 h-6 animate-spin text-sky-400 mb-2" />
             Sismik katalog ve erken uyarı modelleri taranıyor...
           </div>
-        ) : events.length === 0 ? (
+        ) : filteredEvents.length === 0 ? (
           <div className="text-center py-12 text-slate-400 text-xs">
             Aktif sismik olay bulunamadı.
           </div>
         ) : (
-          events.map((ev) => {
+          filteredEvents.map((ev) => {
             const isCritical = ev.alert_level === 'CRITICAL';
             const isWarning = ev.alert_level === 'WARNING';
             const badgeColor = isCritical
@@ -174,12 +199,12 @@ export const LiveSeismicDrawer: React.FC<LiveSeismicDrawerProps> = ({
                   </div>
                 </div>
 
-                {/* Alert description banner */}
+                {/* Alert description & source badge */}
                 <div className="text-[11px] text-slate-300 flex items-center gap-1.5 mb-2.5 bg-slate-800/40 px-2.5 py-1.5 rounded-md">
                   <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                   <span className="line-clamp-1">{ev.alert_description}</span>
-                  <span className="ml-auto text-[10px] font-mono text-slate-400">
-                    MMI: {ev.expected_mmi}
+                  <span className="ml-auto text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-sky-300 border border-slate-700 shrink-0">
+                    {ev.source.includes('AFAD') ? 'AFAD' : ev.source.includes('EMSC') ? 'EMSC' : 'USGS'}
                   </span>
                 </div>
 
@@ -189,7 +214,11 @@ export const LiveSeismicDrawer: React.FC<LiveSeismicDrawerProps> = ({
                   className="w-full py-1.5 px-3 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 hover:text-white border border-sky-500/40 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Activity className="w-3.5 h-3.5 text-sky-400" />
-                  <span>Bu Depremi İkiz Modelde Simüle Et</span>
+                  <span>
+                    {ev.distance_to_antakya_km > 80
+                      ? 'Merkez Üssünde İkiz Modelde Simüle Et'
+                      : 'Bu Depremi İkiz Modelde Simüle Et'}
+                  </span>
                 </button>
               </div>
             );

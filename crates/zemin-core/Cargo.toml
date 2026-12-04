@@ -15,6 +15,9 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 rayon = { workspace = true }
 log = { workspace = true }
+libm = "0.2"
+arrow = { version = "60", default-features = false }
+parquet = { version = "60", default-features = false, features = ["arrow", "snap", "zstd"] }
 pyo3 = { version = "0.22.6", features = ["extension-module"], optional = true }
 
 [features]

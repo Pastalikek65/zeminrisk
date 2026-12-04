@@ -1,5 +1,5 @@
 import React from 'react';
-import { Satellite, Globe, Mountain, Moon } from 'lucide-react';
+import { Satellite, Globe, Mountain, Moon, ShieldOff } from 'lucide-react';
 import type { BasemapMode } from '../services/basemaps';
 
 interface BasemapSwitcherProps {
@@ -35,6 +35,12 @@ export const BasemapSwitcher: React.FC<BasemapSwitcherProps> = ({
       label: 'Karanlık',
       icon: <Moon className="w-3.5 h-3.5" />,
       tooltip: 'Tektanik & Sismik Karanlık Analitik Mod',
+    },
+    {
+      id: 'offline',
+      label: 'Çevrimdışı',
+      icon: <ShieldOff className="w-3.5 h-3.5" />,
+      tooltip: 'Sıfır-İnternet Saha Altlığı (Tauri / Yerel MVT Vektör Modu)',
     },
   ];
 

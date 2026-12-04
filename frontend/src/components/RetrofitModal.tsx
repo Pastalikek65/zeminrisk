@@ -5,6 +5,7 @@ import {
   Coins,
   DollarSign,
   Heart,
+  MapPin,
   Percent,
   RefreshCw,
   Scale,
@@ -18,28 +19,36 @@ import {
 import {
   BuildingRetrofitAnalysisData,
   PortfolioMitigationResponse,
+  RetrofitOptimizeResponse,
   RetrofitStrategyData,
 } from '../types';
 import {
   evaluateBuildingRetrofit,
   getRetrofitPortfolio,
   getRetrofitStrategies,
+  optimizeCityRetrofit,
 } from '../services/api';
 
 interface RetrofitModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentPga: number;
+  activeRegion?: 'antakya' | 'istanbul';
+  scenarioId?: string;
+  onShowOnMap?: (geojson: GeoJSON.FeatureCollection, title: string, kind: string) => void;
 }
 
 export const RetrofitModal: React.FC<RetrofitModalProps> = ({
   isOpen,
   onClose,
   currentPga,
+  activeRegion = 'antakya',
+  scenarioId = 'default',
+  onShowOnMap,
 }) => {
   const [strategies, setStrategies] = useState<RetrofitStrategyData[]>([]);
   const [selectedStrategyId, setSelectedStrategyId] = useState<string>('STEEL_BRACING');
-  const [activeTab, setActiveTab] = useState<'single' | 'portfolio'>('single');
+  const [activeTab, setActiveTab] = useState<'single' | 'portfolio' | 'knapsack'>('single');
   const [loading, setLoading] = useState<boolean>(false);
 
   // Single building inputs
@@ -49,6 +58,11 @@ export const RetrofitModal: React.FC<RetrofitModalProps> = ({
 
   // Portfolio data
   const [portfolio, setPortfolio] = useState<PortfolioMitigationResponse | null>(null);
+
+  // Knapsack City Optimizer inputs & output
+  const [budgetMusd, setBudgetMusd] = useState<number>(50);
+  const [knapsackStrategy, setKnapsackStrategy] = useState<string>('RC_JACKETING');
+  const [knapsackResult, setKnapsackResult] = useState<RetrofitOptimizeResponse | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -76,12 +90,33 @@ export const RetrofitModal: React.FC<RetrofitModalProps> = ({
       })
         .then((res) => setAnalysis(res))
         .finally(() => setLoading(false));
-    } else {
+    } else if (activeTab === 'portfolio') {
       getRetrofitPortfolio(currentPga, 1500)
         .then((res) => setPortfolio(res))
         .finally(() => setLoading(false));
+    } else {
+      optimizeCityRetrofit({
+        region: activeRegion,
+        scenario_id: scenarioId,
+        budget_usd: budgetMusd * 1_000_000,
+        strategy: knapsackStrategy,
+        max_clusters: 25,
+      })
+        .then((res) => setKnapsackResult(res))
+        .finally(() => setLoading(false));
     }
-  }, [isOpen, activeTab, selectedStrategyId, floors, areaM2, currentPga]);
+  }, [
+    isOpen,
+    activeTab,
+    selectedStrategyId,
+    floors,
+    areaM2,
+    currentPga,
+    activeRegion,
+    scenarioId,
+    budgetMusd,
+    knapsackStrategy,
+  ]);
 
   if (!isOpen) return null;
 
@@ -115,7 +150,7 @@ export const RetrofitModal: React.FC<RetrofitModalProps> = ({
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-slate-800 px-6 bg-slate-950/40">
+        <div className="flex border-b border-slate-800 px-6 bg-slate-950/40 flex-wrap">
           <button
             onClick={() => setActiveTab('single')}
             className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${
@@ -136,7 +171,18 @@ export const RetrofitModal: React.FC<RetrofitModalProps> = ({
             }`}
           >
             <Coins className="w-3.5 h-3.5" />
-            Mahalle / İlçe Kentsel Portföy Analizi (1,500 Bina)
+            Mahalle / İlçe Portföy Analizi
+          </button>
+          <button
+            onClick={() => setActiveTab('knapsack')}
+            className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${
+              activeTab === 'knapsack'
+                ? 'border-emerald-500 text-emerald-400'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            Bütçe Optimizasyonu (Knapsack)
           </button>
         </div>
 
@@ -288,7 +334,7 @@ export const RetrofitModal: React.FC<RetrofitModalProps> = ({
                 </div>
               )}
             </>
-          ) : (
+          ) : activeTab === 'portfolio' ? (
             /* Portfolio Tab */
             <div className="space-y-4">
               {loading || !portfolio ? (
@@ -348,6 +394,142 @@ export const RetrofitModal: React.FC<RetrofitModalProps> = ({
                       </div>
                     ))}
                   </div>
+                </>
+              )}
+            </div>
+          ) : (
+            /* Knapsack Budget Optimization Tab */
+            <div className="space-y-4">
+              <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div>
+                  <label className="text-slate-300 font-semibold flex items-center justify-between mb-1.5">
+                    <span>Toplam Güçlendirme Bütçesi (USD)</span>
+                    <span className="font-mono font-bold text-emerald-400">${budgetMusd}M</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={10}
+                    max={250}
+                    step={5}
+                    value={budgetMusd}
+                    onChange={(e) => setBudgetMusd(Number(e.target.value))}
+                    className="w-full accent-emerald-400 cursor-pointer"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-300 font-semibold block mb-1.5">
+                    Optimizasyon Tekniği ({activeRegion.toUpperCase()})
+                  </label>
+                  <select
+                    value={knapsackStrategy}
+                    onChange={(e) => setKnapsackStrategy(e.target.value)}
+                    className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white"
+                  >
+                    <option value="RC_JACKETING">Betonarme Mantolama ($110/m²)</option>
+                    <option value="STEEL_BRACING">Çelik Çapraz Güçlendirme ($145/m²)</option>
+                    <option value="FRP_WRAP">CFRP / Lifli Polimer Sargı ($95/m²)</option>
+                    <option value="SHEAR_WALL">Ek Betonarme Perde Duvar ($165/m²)</option>
+                    <option value="BASE_ISOLATION">Sismik Taban İzolasyonu ($340/m²)</option>
+                  </select>
+                </div>
+              </div>
+
+              {loading || !knapsackResult ? (
+                <div className="flex flex-col items-center justify-center h-40 text-slate-400 text-xs">
+                  <RefreshCw className="w-5 h-5 animate-spin text-emerald-400 mb-2" />
+                  H3 x Tipoloji 0/1 Knapsack optimizasyonu çözülüyor...
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div className="p-3 rounded-xl bg-slate-850/70 border border-slate-800">
+                      <span className="text-slate-400 block">Seçilen Yapı</span>
+                      <span className="text-base font-extrabold font-mono text-white">
+                        {knapsackResult.buildings_retrofitted.toLocaleString('tr-TR')}
+                      </span>
+                      <span className="text-[10px] text-slate-400 block">
+                        {knapsackResult.selected_cluster_count} H3 kümesi
+                      </span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-slate-850/70 border border-slate-800">
+                      <span className="text-slate-400 block">Kurtarılan Can</span>
+                      <span className="text-base font-extrabold font-mono text-emerald-400">
+                        {knapsackResult.expected_lives_saved.toLocaleString('tr-TR')}
+                      </span>
+                      <span className="text-[10px] text-slate-400 block">
+                        Önlenen göçme: {knapsackResult.avoided_collapses}
+                      </span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-slate-850/70 border border-slate-800">
+                      <span className="text-slate-400 block">Portföy BCR</span>
+                      <span className="text-base font-extrabold font-mono text-cyan-400">
+                        {knapsackResult.portfolio_bcr}x
+                      </span>
+                      <span className="text-[10px] text-slate-400 block">Fayda / Maliyet</span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-slate-850/70 border border-slate-800">
+                      <span className="text-slate-400 block">Kullanılan Bütçe</span>
+                      <span className="text-base font-extrabold font-mono text-amber-300">
+                        ${(knapsackResult.spent_usd / 1_000_000).toFixed(1)}M
+                      </span>
+                      <span className="text-[10px] text-slate-400 block">
+                        Kalan: ${(knapsackResult.remaining_budget_usd / 1_000_000).toFixed(1)}M
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-800 divide-y divide-slate-800/70 text-[11px]">
+                    {knapsackResult.selected_clusters.slice(0, 12).map((c, idx) => (
+                      <div key={`${c.h3_index}-${c.typology}`} className="px-3 py-2 flex items-center justify-between bg-slate-950/40">
+                        <div>
+                          <span className="font-mono text-emerald-400 font-bold mr-2">#{idx + 1}</span>
+                          <span className="font-mono text-white">{c.h3_index}</span>
+                          <span className="text-slate-400 ml-2">{c.typology} • {c.building_count} bina</span>
+                        </div>
+                        <div className="font-mono text-right">
+                          <span className="text-emerald-300 font-bold">{c.expected_lives_saved} can</span>
+                          <span className="text-slate-400 ml-3">${(c.retrofit_cost_usd / 1_000_000).toFixed(2)}M • BCR {c.bcr}x</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {onShowOnMap && knapsackResult.selected_clusters.length > 0 && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const fc: GeoJSON.FeatureCollection = {
+                            type: 'FeatureCollection',
+                            features: knapsackResult.selected_clusters.map((c, i) => ({
+                              type: 'Feature',
+                              geometry: { type: 'Point', coordinates: [c.lon, c.lat] },
+                              properties: {
+                                rank: i + 1,
+                                h3_index: c.h3_index,
+                                typology: c.typology,
+                                building_count: c.building_count,
+                                bcr: c.bcr,
+                                expected_lives_saved: c.expected_lives_saved,
+                                retrofit_cost_usd: c.retrofit_cost_usd,
+                                severity: c.bcr >= 2.0 ? 'HIGH' : 'MED',
+                                color: c.bcr >= 2.0 ? '#10b981' : '#22d3ee',
+                              },
+                            })),
+                          };
+                          onShowOnMap(
+                            fc,
+                            `${knapsackResult.region.toUpperCase()} Knapsack Öncelikli Güçlendirme Kümeleri`,
+                            'retrofit'
+                          );
+                          onClose();
+                        }}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+                      >
+                        <MapPin className="w-3.5 h-3.5" />
+                        Seçili Kümeleri Haritada Göster ({knapsackResult.selected_clusters.length})
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
             </div>

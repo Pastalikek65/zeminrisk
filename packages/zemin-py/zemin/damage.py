@@ -4,14 +4,25 @@ Implements EMS-98 / GEM fragility curves, casualty estimation,
 and multi-modal ground motion + InSAR fusion for building stock.
 """
 
+from __future__ import annotations
+
+import json
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from pathlib import Path
+from typing import Any
 
 import geopandas as gpd
 import numpy as np
 import numpy.typing as npt
+import rasterio
 from shapely.geometry import Polygon
+
+from zemin.site_characterization import REAL_DATA_DIR, get_site_lookup, vs30_to_tbdy_class
+
+_OSM_BUILDINGS_CACHE: dict[str, gpd.GeoDataFrame] = {}
 
 
 class BuildingTypology(StrEnum):
@@ -510,3 +521,239 @@ def assess_multi_hazard_damage(
     )
 
     return gdf
+
+
+def load_real_osm_buildings(
+    region: str = "antakya",
+    max_count: int | None = None,
+    data_dir: Path | None = None,
+) -> gpd.GeoDataFrame:
+    """Load real OpenStreetMap building footprints & Copernicus DEM Vs30 from GeoParquet.
+
+    Uses spatial striding across the sorted city envelope when `max_count` is smaller than
+    the full building stock so all districts remain represented.
+    """
+    key = region.lower().strip()
+    if data_dir is None and key in _OSM_BUILDINGS_CACHE:
+        base_gdf = _OSM_BUILDINGS_CACHE[key]
+    else:
+        target_dir = data_dir or REAL_DATA_DIR
+        parquet_path = target_dir / f"{key}_buildings_osm.parquet"
+        if not parquet_path.exists():
+            center_lon, center_lat = (28.877, 40.980) if key == "istanbul" else (36.160, 36.202)
+            fallback = generate_sample_antakya_buildings(
+                center_lon=center_lon,
+                center_lat=center_lat,
+                count=max_count or 100,
+            )
+            fallback["footprint_area_m2"] = 180.0
+            fallback["osm_id"] = np.arange(1, len(fallback) + 1)
+            fallback["data_source"] = "Synthetic Fallback"
+            return fallback
+
+        raw_gdf = gpd.read_parquet(parquet_path)
+        if "centroid_lat" in raw_gdf.columns and "centroid_lon" in raw_gdf.columns:
+            raw_gdf = raw_gdf.sort_values(
+                by=["centroid_lat", "centroid_lon"], kind="mergesort"
+            ).reset_index(drop=True)
+        if data_dir is None:
+            _OSM_BUILDINGS_CACHE[key] = raw_gdf
+        base_gdf = raw_gdf
+
+    if max_count is not None and 0 < max_count < len(base_gdf):
+        idx = np.linspace(0, len(base_gdf) - 1, max_count, dtype=int)
+        return base_gdf.iloc[idx].copy().reset_index(drop=True)
+    return base_gdf.copy()
+
+
+def _sample_raster_dpm(
+    lons: npt.NDArray[np.float64],
+    lats: npt.NDArray[np.float64],
+    pga_g: float,
+    data_dir: Path,
+) -> npt.NDArray[np.float64] | None:
+    dpm_path = data_dir / "antakya_sentinel1_dpm_2023.tif"
+    if not dpm_path.exists():
+        return None
+    with rasterio.open(dpm_path) as src:
+        arr = src.read(1).astype(np.float64)
+        b = src.bounds
+        inv = ~src.transform
+        nrows, ncols = arr.shape
+        dpm_out = np.full(len(lons), 0.35, dtype=np.float64)
+        inside = (lons >= b.left) & (lons <= b.right) & (lats >= b.bottom) & (lats <= b.top)
+        if not np.any(inside):
+            return None
+        cols = np.clip(
+            np.round(inv.a * lons[inside] + inv.b * lats[inside] + inv.c).astype(int),
+            0,
+            ncols - 1,
+        )
+        rows = np.clip(
+            np.round(inv.d * lons[inside] + inv.e * lats[inside] + inv.f).astype(int),
+            0,
+            nrows - 1,
+        )
+        sampled = np.clip(arr[rows, cols] * min(1.0, pga_g / 0.95), 0.05, 0.96)
+        dpm_out[inside] = sampled
+        return dpm_out
+
+
+def assess_real_urban_damage(
+    region: str = "antakya",
+    pga_g: float = 1.05,
+    max_buildings: int = 600,
+    include_insar: bool = True,
+    data_dir: Path | None = None,
+) -> gpd.GeoDataFrame:
+    """Assess seismic + liquefaction + Sentinel-1A InSAR structural damage on real OSM stock."""
+    target_dir = data_dir or REAL_DATA_DIR
+    gdf = load_real_osm_buildings(region=region, max_count=max_buildings, data_dir=data_dir)
+    n = len(gdf)
+    if n == 0:
+        return assess_multi_hazard_damage(gdf, pga_g=pga_g)
+
+    if "centroid_lon" in gdf.columns and "centroid_lat" in gdf.columns:
+        lons = gdf["centroid_lon"].to_numpy(dtype=np.float64)
+        lats = gdf["centroid_lat"].to_numpy(dtype=np.float64)
+    else:
+        projected_centroids = gdf.geometry.to_crs("EPSG:3857").centroid.to_crs("EPSG:4326")
+        lons = projected_centroids.x.to_numpy(dtype=np.float64)
+        lats = projected_centroids.y.to_numpy(dtype=np.float64)
+
+    if "vs30_ms" not in gdf.columns or "elevation_m" not in gdf.columns:
+        elev_arr, vs30_arr = get_site_lookup().sample_points(lons, lats)
+        gdf["elevation_m"] = np.round(elev_arr, 1)
+        gdf["vs30_ms"] = np.round(vs30_arr, 1)
+    else:
+        elev_arr = gdf["elevation_m"].to_numpy(dtype=np.float64)
+        vs30_arr = gdf["vs30_ms"].to_numpy(dtype=np.float64)
+
+    if "soil_class" not in gdf.columns:
+        gdf["soil_class"] = [vs30_to_tbdy_class(float(v)) for v in vs30_arr]
+
+    # Site-modulated PGA using real building Copernicus DEM Vs30
+    if pga_g <= 0.0:
+        local_pga = np.zeros(n, dtype=np.float64)
+        local_lpi = np.zeros(n, dtype=np.float64)
+    else:
+        local_pga = np.clip(pga_g * ((360.0 / np.maximum(140.0, vs30_arr)) ** 0.35), 0.01, 3.5)
+        soft_basin = (vs30_arr < 320.0) & (elev_arr < 105.0)
+        raw_lpi = (pga_g / 0.85) * np.clip((320.0 - vs30_arr) / 8.5, 0.0, 24.0)
+        local_lpi = np.where(soft_basin & (pga_g >= 0.12), raw_lpi, 0.0)
+
+    dpm_vals: npt.NDArray[np.float64] | None = None
+    if region.lower().strip() == "antakya" and include_insar and pga_g >= 0.45:
+        dpm_vals = _sample_raster_dpm(lons, lats, pga_g=pga_g, data_dir=target_dir)
+
+    assessed = assess_multi_hazard_damage(
+        gdf,
+        pga_g=local_pga,
+        lpi_values=local_lpi,
+        dpm_values=dpm_vals,
+    )
+    assessed["failure_mode"] = assessed["primary_failure_mode"]
+    assessed["p_collapse"] = assessed["p_collapse_multihazard"]
+    return assessed
+
+
+def assess_building_stock_fast_rust(
+    lons: Sequence[float] | npt.NDArray[np.float64],
+    lats: Sequence[float] | npt.NDArray[np.float64],
+    areas_m2: Sequence[float] | npt.NDArray[np.float64],
+    floors: Sequence[int] | npt.NDArray[np.uint8],
+    heights_m: Sequence[float] | npt.NDArray[np.float64],
+    typologies: Sequence[str],
+    soft_stories: Sequence[bool] | npt.NDArray[np.bool_],
+    vs30s: Sequence[float] | npt.NDArray[np.float64],
+    *,
+    mag: float = 7.5,
+    fault_trace: list[tuple[float, float]] | None = None,
+    dip_deg: float = 82.0,
+    rake_deg: float = 0.0,
+    ztor_km: float = 1.0,
+    hypo_depth_km: float = 12.0,
+    width_km: float = 18.0,
+    fast_mode: bool = True,
+    fast_model: str = "ASB14",
+    occupancy: str = "NIGHT",
+    use_csm: bool = False,
+    try_per_usd: float = 34.5,
+    logic_tree_weights: list[float] | None = None,
+) -> tuple[npt.NDArray[np.uint8], npt.NDArray[np.float32], dict[str, Any]]:
+    """Run Rust Rayon parallel multi-hazard assessment over in-memory building arrays."""
+    import zemin_core  # type: ignore[import-untyped]
+
+    grades, collapse_probs, summary_json = zemin_core.assess_building_stock_batch(
+        np.asarray(lons, dtype=np.float64).tolist(),
+        np.asarray(lats, dtype=np.float64).tolist(),
+        np.asarray(areas_m2, dtype=np.float64).tolist(),
+        np.clip(np.asarray(floors, dtype=np.int64), 1, 255).astype(np.uint8).tolist(),
+        np.asarray(heights_m, dtype=np.float64).tolist(),
+        [str(t) for t in typologies],
+        [bool(s) for s in soft_stories],
+        np.asarray(vs30s, dtype=np.float64).tolist(),
+        float(mag),
+        fault_trace,
+        float(dip_deg),
+        float(rake_deg),
+        float(ztor_km),
+        float(hypo_depth_km),
+        float(width_km),
+        bool(fast_mode),
+        str(fast_model),
+        str(occupancy),
+        bool(use_csm),
+        float(try_per_usd),
+        logic_tree_weights,
+    )
+    grades_arr = np.asarray(grades, dtype=np.uint8)
+    collapse_arr = np.asarray(collapse_probs, dtype=np.float32)
+    summary: dict[str, Any] = json.loads(summary_json)
+    return grades_arr, collapse_arr, summary
+
+
+def assess_building_stock_parquet_rust(
+    input_parquet: str | Path,
+    output_parquet: str | Path | None = None,
+    *,
+    mag: float = 7.5,
+    fault_trace: list[tuple[float, float]] | None = None,
+    dip_deg: float = 82.0,
+    rake_deg: float = 0.0,
+    ztor_km: float = 1.0,
+    hypo_depth_km: float = 12.0,
+    width_km: float = 18.0,
+    fast_mode: bool = True,
+    fast_model: str = "ASB14",
+    occupancy: str = "NIGHT",
+    use_csm: bool = False,
+    try_per_usd: float = 34.5,
+    logic_tree_weights: list[float] | None = None,
+    region_label: str = "custom",
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Run Rust Arrow-native Parquet columnar building assessment (zero GeoPandas overhead)."""
+    import zemin_core
+
+    out_str = str(Path(output_parquet)) if output_parquet is not None else None
+    summary_json, aggs_json = zemin_core.assess_building_stock_parquet(
+        str(Path(input_parquet)),
+        out_str,
+        float(mag),
+        fault_trace,
+        float(dip_deg),
+        float(rake_deg),
+        float(ztor_km),
+        float(hypo_depth_km),
+        float(width_km),
+        bool(fast_mode),
+        str(fast_model),
+        str(occupancy),
+        bool(use_csm),
+        float(try_per_usd),
+        logic_tree_weights,
+        str(region_label),
+    )
+    summary: dict[str, Any] = json.loads(summary_json)
+    h3_aggs: list[dict[str, Any]] = json.loads(aggs_json)
+    return summary, h3_aggs

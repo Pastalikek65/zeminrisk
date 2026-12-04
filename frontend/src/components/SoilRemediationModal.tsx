@@ -29,9 +29,10 @@ interface SoilRemediationModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentPga: number;
+  activeRegion?: 'antakya' | 'istanbul';
 }
 
-const BOREHOLE_CHOICES = [
+const ANTAKYA_BOREHOLE_CHOICES = [
   { id: 'SK-01', name: 'SK-01 (Asi Taşkın Yatağı / Sümerler)', soilClass: 'ZD' },
   { id: 'SK-02', name: 'SK-02 (Cebrail Ağır Hasar Sektörü)', soilClass: 'ZD' },
   { id: 'SK-03', name: 'SK-03 (Atatürk Parkı & Kıyı Dolgusu)', soilClass: 'ZE' },
@@ -40,12 +41,28 @@ const BOREHOLE_CHOICES = [
   { id: 'SK-06', name: 'SK-06 (Habib-i Neccar Yamaç Kireçtaşı)', soilClass: 'ZB' },
 ];
 
+const ISTANBUL_BOREHOLE_CHOICES = [
+  { id: 'IST-SK-01', name: 'IST-SK-01 (Avcılar Ambarlı Sahil)', soilClass: 'ZE' },
+  { id: 'IST-SK-02', name: 'IST-SK-02 (Küçükçekmece Gölü Alüvyon)', soilClass: 'ZE' },
+  { id: 'IST-SK-03', name: 'IST-SK-03 (Bakırköy Ataköy Kıyı Dolgu)', soilClass: 'ZD' },
+  { id: 'IST-SK-04', name: 'IST-SK-04 (Zeytinburnu Veliefendi Sahil)', soilClass: 'ZD' },
+];
+
 export const SoilRemediationModal: React.FC<SoilRemediationModalProps> = ({
   isOpen,
   onClose,
   currentPga,
+  activeRegion = 'antakya',
 }) => {
-  const [selectedBoreholeId, setSelectedBoreholeId] = useState<string>('SK-01');
+  const boreholeChoices =
+    activeRegion === 'istanbul' ? ISTANBUL_BOREHOLE_CHOICES : ANTAKYA_BOREHOLE_CHOICES;
+  const [selectedBoreholeId, setSelectedBoreholeId] = useState<string>(boreholeChoices[0].id);
+
+  useEffect(() => {
+    setSelectedBoreholeId(
+      activeRegion === 'istanbul' ? ISTANBUL_BOREHOLE_CHOICES[0].id : ANTAKYA_BOREHOLE_CHOICES[0].id
+    );
+  }, [activeRegion]);
   const [techniques, setTechniques] = useState<SoilRemediationTechniqueData[]>([]);
   const [selectedTechId, setSelectedTechId] = useState<string>('JET_GROUTING');
   const [result, setResult] = useState<RemediatedBoreholeData | null>(null);
@@ -117,7 +134,7 @@ export const SoilRemediationModal: React.FC<SoilRemediationModalProps> = ({
               onChange={(e) => setSelectedBoreholeId(e.target.value)}
               className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-medium cursor-pointer"
             >
-              {BOREHOLE_CHOICES.map((b) => (
+              {boreholeChoices.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name} [{b.soilClass}]
                 </option>

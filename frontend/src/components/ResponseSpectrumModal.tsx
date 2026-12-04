@@ -1,5 +1,7 @@
-import React from 'react';
-import { X, Activity, ShieldAlert, TrendingUp } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, Activity, ShieldAlert } from 'lucide-react';
+import { EarthquakeScenario, ServerResponseSpectrumResponse } from '../types';
+import { fetchServerResponseSpectrum } from '../services/api';
 
 interface ResponseSpectrumModalProps {
   isOpen: boolean;
@@ -7,6 +9,8 @@ interface ResponseSpectrumModalProps {
   title?: string;
   pga?: number;
   highlightPeriod?: number; // e.g. estimated fundamental period of inspected building
+  scenario?: EarthquakeScenario;
+  coords?: { lat: number; lng: number };
 }
 
 export const ResponseSpectrumModal: React.FC<ResponseSpectrumModalProps> = ({
@@ -15,31 +19,50 @@ export const ResponseSpectrumModal: React.FC<ResponseSpectrumModalProps> = ({
   title = 'Antakya Central Basin',
   pga = 1.05,
   highlightPeriod,
+  scenario,
+  coords,
 }) => {
+  const [serverSpec, setServerSpec] = useState<ServerResponseSpectrumResponse | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const targetLat = coords?.lat ?? 36.202;
+    const targetLon = coords?.lng ?? 36.160;
+    fetchServerResponseSpectrum({
+      magnitude: scenario?.magnitude ?? 7.8,
+      depth_km: scenario?.depthKm ?? 8.6,
+      lat: targetLat,
+      lon: targetLon,
+      epicenter_lat: scenario?.epicenter[1],
+      epicenter_lon: scenario?.epicenter[0],
+    }).then((res) => {
+      if (res) setServerSpec(res);
+    });
+  }, [isOpen, scenario, coords?.lat, coords?.lng]);
+
   if (!isOpen) return null;
 
-  // Standard engineering periods (s)
-  const periods = [0.01, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0];
+  const fallbackPeriods = [0.01, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0];
+  const periods = serverSpec?.periods ?? fallbackPeriods;
+  const demandSa =
+    serverSpec?.sa_g ??
+    fallbackPeriods.map((t) => {
+      if (t <= 0.02) return pga;
+      const shape = Math.exp(-Math.pow(Math.log(t) - Math.log(0.28), 2) / (2 * 0.55 * 0.55));
+      return pga * (1.0 + 1.85 * shape);
+    });
 
-  // Ground motion demand Sa(T)
-  const demandSa = periods.map((t) => {
-    if (t <= 0.02) return pga;
-    const peakT = 0.28;
-    const width = 0.55;
-    const shape = Math.exp(-Math.pow(Math.log(t) - Math.log(peakT), 2) / (2 * width * width));
-    return pga * (1.0 + 1.85 * shape);
-  });
-
-  // TBDY-2018 Design Spectrum (SDS = 1.50g, SD1 = 0.45g, Ta = 0.06s, Tb = 0.30s)
   const sDs = 1.50;
   const sD1 = 0.45;
   const tA = 0.06;
   const tB = 0.30;
-  const designSa = periods.map((t) => {
-    if (t < tA) return (0.4 + 0.6 * (t / tA)) * sDs;
-    if (t <= tB) return sDs;
-    return sD1 / t;
-  });
+  const designSa =
+    serverSpec?.tbdy_design_sa_g ??
+    fallbackPeriods.map((t) => {
+      if (t < tA) return (0.4 + 0.6 * (t / tA)) * sDs;
+      if (t <= tB) return sDs;
+      return sD1 / t;
+    });
 
   const maxDemand = Math.max(...demandSa);
   const maxDesign = Math.max(...designSa);
@@ -82,8 +105,13 @@ export const ResponseSpectrumModal: React.FC<ResponseSpectrumModalProps> = ({
 
         <div className="modal-body" style={{ gap: '16px' }}>
           <div className="text-xs text-gray-400 flex items-center justify-between border-b border-gray-800 pb-2">
-            <span>Location: <strong className="text-gray-200">{title}</strong></span>
-            <span>Regime: <strong className="text-cyan-400">Shallow Crustal Near-Fault (ASB14)</strong></span>
+            <span>Konum: <strong className="text-gray-200">{title}</strong></span>
+            <span>
+              Motor:{' '}
+              <strong className="text-cyan-400">
+                {serverSpec ? `${serverSpec.engine} (Rjb=${serverSpec.r_jb_km}km, Vs30=${serverSpec.site_vs30_ms ?? 360}m/s)` : 'ASB14 Client Model'}
+              </strong>
+            </span>
           </div>
 
           {/* Metrics summary cards */}

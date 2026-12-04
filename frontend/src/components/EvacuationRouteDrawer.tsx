@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   Route,
@@ -8,58 +8,118 @@ import {
   AlertOctagon,
   CheckCircle,
   Sparkles,
-  ArrowRight,
+  Loader2,
+  MapPin,
 } from 'lucide-react';
+import { RealEvacuationRouteResponse } from '../types';
+import { fetchRealEvacuationRoute } from '../services/api';
 
 interface EvacuationRouteDrawerProps {
   isOpen: boolean;
   onClose: () => void;
+  currentPga?: number;
+  activeRegion?: 'antakya' | 'istanbul';
   onApplyRoute: (routeParams: {
     originId: string;
     destId: string;
     debrisCleared: boolean;
+    originCoords: [number, number];
+    destCoords: [number, number];
+    routeResult: RealEvacuationRouteResponse | null;
   }) => void;
 }
+
+const ANTAKYA_ORIGINS = [
+  { id: 'cebrail', name: 'Cebrail Mahallesi (Yüksek Göçme Bölgesi)', coords: [36.154, 36.211] as [number, number] },
+  { id: 'kurtulus', name: 'Kurtuluş Caddesi (Dar Tarihi Sokaklar)', coords: [36.163, 36.204] as [number, number] },
+  { id: 'sumerler', name: 'Sümerler Mahallesi (Asi Batı Kıyısı)', coords: [36.151, 36.197] as [number, number] },
+  { id: 'odabasi', name: 'Odabaşı Beldesi (Kuzey Koridor)', coords: [36.155, 36.220] as [number, number] },
+];
+
+const ANTAKYA_DESTS = [
+  { id: 'hospital', name: 'Hatay Eğitim ve Araştırma / Merkez Aksı', coords: [36.148, 36.215] as [number, number] },
+  { id: 'park', name: 'Atatürk Parkı Acil Sahra Çadır Alanı', coords: [36.155, 36.2005] as [number, number] },
+  { id: 'fuar', name: 'Fuar & Stadyum Toplanma Bölgesi', coords: [36.162, 36.218] as [number, number] },
+];
+
+const ISTANBUL_ORIGINS = [
+  { id: 'atakoy', name: 'Ataköy / Bakırköy Sahil Yoğunluk Aksı', coords: [28.872, 40.976] as [number, number] },
+  { id: 'sakizagaci', name: 'Bakırköy Merkez / Ebüzziya Caddesi', coords: [28.878, 40.980] as [number, number] },
+];
+
+const ISTANBUL_DESTS = [
+  { id: 'bakirkoy_hosp', name: 'Bakırköy Dr. Sadi Konuk / Acil Tahliye Aksı', coords: [28.884, 40.984] as [number, number] },
+  { id: 'ozgurluk', name: 'Özgürlük Meydanı Açık Toplanma Alanı', coords: [28.874, 40.983] as [number, number] },
+];
 
 export const EvacuationRouteDrawer: React.FC<EvacuationRouteDrawerProps> = ({
   isOpen,
   onClose,
+  currentPga = 1.05,
+  activeRegion = 'antakya',
   onApplyRoute,
 }) => {
-  const [selectedOrigin, setSelectedOrigin] = useState<string>('cebrail');
-  const [selectedDest, setSelectedDest] = useState<string>('hospital');
+  const origins = activeRegion === 'istanbul' ? ISTANBUL_ORIGINS : ANTAKYA_ORIGINS;
+  const destinations = activeRegion === 'istanbul' ? ISTANBUL_DESTS : ANTAKYA_DESTS;
+
+  const [selectedOrigin, setSelectedOrigin] = useState<string>(origins[0].id);
+  const [selectedDest, setSelectedDest] = useState<string>(destinations[0].id);
   const [isDebrisCleared, setIsDebrisCleared] = useState<boolean>(false);
+  const [routeData, setRouteData] = useState<RealEvacuationRouteResponse | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
 
-  const origins = [
-    { id: 'cebrail', name: 'Cebrail Mahallesi (Yüksek Göçme Bölgesi)', coords: [36.154, 36.211] },
-    { id: 'kurtulus', name: 'Kurtuluş Caddesi (Dar Tarihi Sokaklar)', coords: [36.163, 36.204] },
-    { id: 'sumerler', name: 'Sümerler Mahallesi (Asi Batı Kıyısı)', coords: [36.151, 36.192] },
-    { id: 'odabasi', name: 'Odabaşı Beldesi (Çöken Rezidanslar Aksı)', coords: [36.148, 36.225] },
-  ];
+  useEffect(() => {
+    setSelectedOrigin(origins[0].id);
+    setSelectedDest(destinations[0].id);
+    setRouteData(null);
+    setIsDebrisCleared(false);
+  }, [activeRegion]);
 
-  const destinations = [
-    { id: 'hospital', name: 'Hatay Eğitim ve Araştırma Sahra Hastanesi', coords: [36.1428, 36.2165] },
-    { id: 'park', name: 'Atatürk Parkı Acil Sahra Çadır Alanı', coords: [36.155, 36.2005] },
-    { id: 'fuar', name: 'Fuar Alanı Sahra ve Konteyner Kenti', coords: [36.162, 36.228] },
-  ];
+  const computeAndApply = async (cleared: boolean, origId: string, destId: string) => {
+    const orig = origins.find((o) => o.id === origId) || origins[0];
+    const dest = destinations.find((d) => d.id === destId) || destinations[0];
+    setIsDebrisCleared(cleared);
+    setLoading(true);
+    try {
+      const res = await fetchRealEvacuationRoute({
+        origin_lon: orig.coords[0],
+        origin_lat: orig.coords[1],
+        dest_lon: dest.coords[0],
+        dest_lat: dest.coords[1],
+        pga_g: currentPga,
+        debris_cleared: cleared,
+        region: activeRegion,
+      });
+      setRouteData(res);
+      onApplyRoute({
+        originId: orig.id,
+        destId: dest.id,
+        debrisCleared: cleared,
+        originCoords: orig.coords,
+        destCoords: dest.coords,
+        routeResult: res,
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      void computeAndApply(isDebrisCleared, selectedOrigin, selectedDest);
+    }
+  }, [isOpen, activeRegion]);
 
   if (!isOpen) return null;
 
-  // Route calculation heuristics
-  const distKm = selectedOrigin === 'odabasi' ? 3.4 : selectedOrigin === 'kurtulus' ? 2.8 : 2.1;
-  const obstaclesCount = isDebrisCleared ? 0 : (selectedOrigin === 'kurtulus' ? 5 : 3);
-  const footMinutes = Math.round((distKm / 3.8) * 60 + (isDebrisCleared ? 0 : obstaclesCount * 6));
-  const vehicleMinutes = Math.round((distKm / (isDebrisCleared ? 35 : 12)) * 60 + (isDebrisCleared ? 0 : 8));
-  const reliabilityPercent = isDebrisCleared ? 98 : (selectedOrigin === 'kurtulus' ? 58 : 74);
-
-  const handleRouteRun = (cleared: boolean) => {
-    setIsDebrisCleared(cleared);
-    onApplyRoute({
-      originId: selectedOrigin,
-      destId: selectedDest,
-      debrisCleared: cleared,
-    });
-  };
+  const distKm = routeData?.distance_km ?? (selectedOrigin === 'odabasi' ? 3.4 : 2.1);
+  const obstaclesCount =
+    routeData?.blocked_streets_count ?? (isDebrisCleared ? 0 : 4);
+  const footMinutes = routeData?.pedestrian_minutes ?? 32;
+  const vehicleMinutes = routeData?.ambulance_minutes ?? (isDebrisCleared ? 5.2 : 16.5);
+  const p95Minutes = routeData?.p95_ambulance_minutes ?? vehicleMinutes * 1.4;
+  const reliabilityPercent = routeData?.connectivity_reliability_pct ?? (isDebrisCleared ? 98.5 : 76.0);
+  const streets = routeData?.traversed_streets ?? [];
 
   return (
     <div className="fixed inset-y-0 right-0 w-96 z-50 bg-slate-900/95 border-l border-slate-700/80 shadow-2xl backdrop-blur-xl flex flex-col">
@@ -71,7 +131,9 @@ export const EvacuationRouteDrawer: React.FC<EvacuationRouteDrawerProps> = ({
           </div>
           <div>
             <h2 className="text-sm font-bold text-white">Acil Tahliye & Enkaz Koridoru</h2>
-            <span className="text-[11px] text-slate-400">Monte Carlo Dinamik Rota Planlayıcı</span>
+            <span className="text-[11px] text-slate-400">
+              Gerçek OpenStreetMap Topolojisi • Monte Carlo
+            </span>
           </div>
         </div>
         <button
@@ -92,8 +154,9 @@ export const EvacuationRouteDrawer: React.FC<EvacuationRouteDrawerProps> = ({
           <select
             value={selectedOrigin}
             onChange={(e) => {
-              setSelectedOrigin(e.target.value);
-              setIsDebrisCleared(false);
+              const next = e.target.value;
+              setSelectedOrigin(next);
+              void computeAndApply(false, next, selectedDest);
             }}
             className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500"
           >
@@ -113,8 +176,9 @@ export const EvacuationRouteDrawer: React.FC<EvacuationRouteDrawerProps> = ({
           <select
             value={selectedDest}
             onChange={(e) => {
-              setSelectedDest(e.target.value);
-              setIsDebrisCleared(false);
+              const next = e.target.value;
+              setSelectedDest(next);
+              void computeAndApply(false, selectedOrigin, next);
             }}
             className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-500"
           >
@@ -128,28 +192,36 @@ export const EvacuationRouteDrawer: React.FC<EvacuationRouteDrawerProps> = ({
 
         {/* Action Button: Compute Route */}
         <button
-          onClick={() => handleRouteRun(false)}
-          className="w-full py-2.5 px-4 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-lg shadow-cyan-600/20 transition-all"
+          disabled={loading}
+          onClick={() => void computeAndApply(false, selectedOrigin, selectedDest)}
+          className="w-full py-2.5 px-4 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-60 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-lg shadow-cyan-600/20 transition-all"
         >
-          <Route className="w-4 h-4" />
-          <span>Güvenli Tahliye Rotasını Hesapla</span>
+          {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Route className="w-4 h-4" />}
+          <span>{loading ? 'OSM Ağında Hesaplanıyor...' : 'Güvenli Tahliye Rotasını Hesapla'}</span>
         </button>
 
         {/* Route Metric Cards */}
         <div className="p-3.5 rounded-xl bg-slate-800/60 border border-slate-700/60 space-y-3">
-          <span className="text-xs font-bold text-slate-200 block border-b border-slate-700/40 pb-2">
-            Güzergah Seyahat ve Güvenilirlik Analizi
-          </span>
+          <div className="flex items-center justify-between border-b border-slate-700/40 pb-2">
+            <span className="text-xs font-bold text-slate-200">
+              Güzergah Seyahat ve Güvenilirlik Analizi
+            </span>
+            {routeData && (
+              <span className="text-[10px] font-mono text-emerald-400">
+                {routeData.vertex_count} sokak düğümü
+              </span>
+            )}
+          </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-700/50">
-              <span className="text-[10px] text-slate-400 block">Mesafe:</span>
+              <span className="text-[10px] text-slate-400 block">Güzergah Mesafesi:</span>
               <span className="text-sm font-bold font-mono text-white">{distKm} km</span>
             </div>
             <div className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-700/50">
-              <span className="text-[10px] text-slate-400 block">Kapanan Sokak:</span>
+              <span className="text-[10px] text-slate-400 block">Kapalı Sokak Segmenti:</span>
               <span className={`text-sm font-bold font-mono ${obstaclesCount > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
-                {obstaclesCount} Enkaz Bloğu
+                {obstaclesCount} Segment
               </span>
             </div>
             <div className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-700/50 flex items-center gap-2">
@@ -162,8 +234,10 @@ export const EvacuationRouteDrawer: React.FC<EvacuationRouteDrawerProps> = ({
             <div className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-700/50 flex items-center gap-2">
               <Truck className="w-4 h-4 text-amber-400 shrink-0" />
               <div>
-                <span className="text-[10px] text-slate-400 block">Ambulans:</span>
-                <span className="text-xs font-bold font-mono text-amber-300">{vehicleMinutes} dk</span>
+                <span className="text-[10px] text-slate-400 block">Ambulans (P95):</span>
+                <span className="text-xs font-bold font-mono text-amber-300">
+                  {vehicleMinutes} ({p95Minutes}) dk
+                </span>
               </div>
             </div>
           </div>
@@ -174,6 +248,25 @@ export const EvacuationRouteDrawer: React.FC<EvacuationRouteDrawerProps> = ({
               %{reliabilityPercent}
             </span>
           </div>
+
+          {streets.length > 0 && (
+            <div className="pt-2 border-t border-slate-700/40 space-y-1.5">
+              <div className="text-[10px] font-bold text-slate-300 flex items-center gap-1">
+                <MapPin className="w-3 h-3 text-emerald-400" />
+                <span>Kullanılan OSM Cadde / Sokak Koridoru:</span>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {streets.map((st, idx) => (
+                  <span
+                    key={`${st}-${idx}`}
+                    className="px-2 py-0.5 text-[10px] rounded bg-slate-900 text-cyan-200 border border-slate-700"
+                  >
+                    {st}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Debris Clearance Interactive Simulation */}
@@ -183,11 +276,12 @@ export const EvacuationRouteDrawer: React.FC<EvacuationRouteDrawerProps> = ({
             <span>Belediye İş Makineleri Koridor Açma</span>
           </div>
           <p className="text-[11px] text-slate-400 leading-relaxed">
-            Yıkılan binaların sokaklara dökülmesi nedeniyle ambulans geçişi yavaşlamıştır. 
-            Aşağıdaki butona basarak ağır iş makineleriyle koridoru açmayı simüle edebilirsiniz.
+            Bitişik bina ayak izlerinin yollara devrilme riskine göre kapalı sokaklar kırmızı kesikli
+            olarak çizilir. Enkaz temizlendiğinde yol ağı yeniden optimize edilir.
           </p>
           <button
-            onClick={() => handleRouteRun(true)}
+            disabled={loading}
+            onClick={() => void computeAndApply(true, selectedOrigin, selectedDest)}
             className={`w-full py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all ${
               isDebrisCleared
                 ? 'bg-emerald-600/30 text-emerald-300 border border-emerald-500/50'

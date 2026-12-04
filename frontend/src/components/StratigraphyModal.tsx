@@ -26,6 +26,7 @@ interface StratigraphyModalProps {
   onClose: () => void;
   currentLat?: number;
   currentLon?: number;
+  activeRegion?: 'antakya' | 'istanbul';
 }
 
 export const StratigraphyModal: React.FC<StratigraphyModalProps> = ({
@@ -33,6 +34,7 @@ export const StratigraphyModal: React.FC<StratigraphyModalProps> = ({
   onClose,
   currentLat = 36.202,
   currentLon = 36.160,
+  activeRegion = 'antakya',
 }) => {
   const [activeTab, setActiveTab] = useState<'fence' | 'synthetic'>('fence');
   const [fence, setFence] = useState<FenceDiagramResultData | null>(null);
@@ -45,11 +47,21 @@ export const StratigraphyModal: React.FC<StratigraphyModalProps> = ({
   const [queryLon, setQueryLon] = useState<number>(currentLon);
 
   useEffect(() => {
+    if (activeRegion === 'istanbul') {
+      setQueryLat(40.985);
+      setQueryLon(28.875);
+    } else {
+      setQueryLat(currentLat);
+      setQueryLon(currentLon);
+    }
+  }, [activeRegion, currentLat, currentLon]);
+
+  useEffect(() => {
     if (!isOpen) return;
     setLoading(true);
     setError(null);
     if (activeTab === 'fence') {
-      getStratigraphyFence()
+      getStratigraphyFence(activeRegion)
         .then((res) => {
           if (!res) throw new Error('Stratigrafi kesit verisi alınamadı.');
           setFence(res);
@@ -57,7 +69,7 @@ export const StratigraphyModal: React.FC<StratigraphyModalProps> = ({
         .catch((err) => setError(err.message || 'Veri yükleme hatası'))
         .finally(() => setLoading(false));
     } else {
-      getStratigraphyProfile(queryLat, queryLon)
+      getStratigraphyProfile(queryLat, queryLon, activeRegion)
         .then((res) => {
           if (!res) throw new Error('Seçilen koordinatta stratigrafi profili bulunamadı.');
           setSynthetic(res);
@@ -65,7 +77,7 @@ export const StratigraphyModal: React.FC<StratigraphyModalProps> = ({
         .catch((err) => setError(err.message || 'Koordinat sorgulama hatası'))
         .finally(() => setLoading(false));
     }
-  }, [isOpen, activeTab, queryLat, queryLon]);
+  }, [isOpen, activeTab, queryLat, queryLon, activeRegion]);
 
   if (!isOpen) return null;
 

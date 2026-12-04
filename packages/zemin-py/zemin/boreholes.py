@@ -175,12 +175,115 @@ BOREHOLES_RAW: list[dict[str, Any]] = [
     },
 ]
 
+ISTANBUL_BOREHOLES_RAW: list[dict[str, Any]] = [
+    {
+        "id": "IST-01",
+        "name": "Sondaj IST-01 (Avcılar / Ambarlı Sahil)",
+        "location_desc": "Bakırköy-Güngören Formasyonu ve Ambarlı kıyı alüvyonu",
+        "lat": 40.9775,
+        "lon": 28.7165,
+        "elevation_m": 14.0,
+        "gwl_m": 1.6,
+        "layers_raw": [
+            (0.0, 2.5, "Kıyı Dolgu & Silt", "ML", 7, 155.0, 17.5, False),
+            (2.5, 7.5, "Yumuşak Küçükçekmece Kili", "CH", 6, 150.0, 18.2, True),
+            (7.5, 14.5, "Gevşek Suya Doygun İnce Kum", "SP", 6, 145.0, 18.8, True),
+            (14.5, 23.0, "Aşırı Konsolide Marn / Silt", "CL", 19, 250.0, 19.6, True),
+            (23.0, 30.0, "Sert Güngören Kireçtaşı-Marn", "ROCK", 42, 520.0, 21.5, True),
+        ],
+    },
+    {
+        "id": "IST-02",
+        "name": "Sondaj IST-02 (Bakırköy / Ataköy Sahil)",
+        "location_desc": "Ataköy Ayamama Deresi eski taşkın yatağı alüvyonu",
+        "lat": 40.9765,
+        "lon": 28.8690,
+        "elevation_m": 9.5,
+        "gwl_m": 1.8,
+        "layers_raw": [
+            (0.0, 2.0, "Kontrolsüz Kentsel Dolgu", "ML", 9, 175.0, 17.8, False),
+            (2.0, 6.0, "Siltli Kumlu Kil", "CL", 9, 180.0, 18.4, True),
+            (6.0, 13.5, "Doygun Orta Gevşek Kum", "SP", 7, 160.0, 18.9, True),
+            (13.5, 22.0, "Orta Sıkı Çakıllı Kum", "SW", 18, 255.0, 19.8, True),
+            (22.0, 30.0, "Bakırköy Kireçtaşı", "ROCK", 38, 480.0, 21.2, True),
+        ],
+    },
+    {
+        "id": "IST-03",
+        "name": "Sondaj IST-03 (Zeytinburnu / Kazlıçeşme)",
+        "location_desc": "Marmara sahil dolgu ve Çırpıcı Çayı alüvyon koridoru",
+        "lat": 40.9895,
+        "lon": 28.9065,
+        "elevation_m": 7.0,
+        "gwl_m": 1.4,
+        "layers_raw": [
+            (0.0, 3.0, "Marmara Kıyı Dolgusu", "ML", 8, 165.0, 17.6, True),
+            (3.0, 11.0, "Doygun Siltli İnce Kum", "SP", 8, 170.0, 18.7, True),
+            (11.0, 20.0, "Killi Sıkı Kum & Çakıl", "SC", 17, 245.0, 19.5, True),
+            (20.0, 30.0, "Kireçli Kil & Marn Anakaya", "ROCK", 40, 510.0, 21.4, True),
+        ],
+    },
+    {
+        "id": "IST-04",
+        "name": "Sondaj IST-04 (Küçükçekmece Göl Havzası)",
+        "location_desc": "Küçükçekmece lagün kenarı yumuşak holosen çökeli",
+        "lat": 40.9960,
+        "lon": 28.7740,
+        "elevation_m": 5.5,
+        "gwl_m": 1.1,
+        "layers_raw": [
+            (0.0, 2.0, "Lagün Kenarı Organik Silt", "ML", 4, 130.0, 16.8, True),
+            (2.0, 12.0, "Çok Gevşek Doygun İnce Kum", "SP", 4, 125.0, 18.5, True),
+            (12.0, 21.0, "Yumuşak Plastik Kil", "CH", 10, 175.0, 18.9, True),
+            (21.0, 30.0, "Sert Kiltaşı / Gürpınar Birimi", "CL", 28, 360.0, 20.4, True),
+        ],
+    },
+    {
+        "id": "IST-05",
+        "name": "Sondaj IST-05 (Maltepe / Dragos Sahil)",
+        "location_desc": "Anadolu yakası sahil şeridi ve Paleozoyik geçiş kuşağı",
+        "lat": 40.9245,
+        "lon": 29.1310,
+        "elevation_m": 12.0,
+        "gwl_m": 2.8,
+        "layers_raw": [
+            (0.0, 2.5, "Yüzeysel Dolgu & Bahçe Toprağı", "ML", 11, 195.0, 18.0, False),
+            (2.5, 9.0, "Orta Sıkı Siltli Kum", "SW", 14, 235.0, 19.0, True),
+            (9.0, 18.0, "Ayrışmış Şeyl / Grovak Zonu", "GC", 26, 350.0, 20.5, True),
+            (18.0, 30.0, "Sağlam Trakya Formasyonu Anakaya", "ROCK", 55, 810.0, 23.2, False),
+        ],
+    },
+    {
+        "id": "IST-06",
+        "name": "Sondaj IST-06 (Tuzla Tersane / Aydınlı)",
+        "location_desc": "Doğu Marmara alüvyon yelpazesi ve denizel kum tabakası",
+        "lat": 40.8220,
+        "lon": 29.2980,
+        "elevation_m": 8.0,
+        "gwl_m": 2.0,
+        "layers_raw": [
+            (0.0, 2.0, "Kıyı Dolgusu", "ML", 9, 175.0, 17.9, False),
+            (2.0, 10.5, "Gevşek Denizel İnce Kum", "SP", 7, 165.0, 18.8, True),
+            (10.5, 19.0, "Sert Killi Çakıl", "GC", 21, 290.0, 20.0, True),
+            (19.0, 30.0, "Pelitli Kireçtaşı Anakaya", "ROCK", 48, 690.0, 22.5, False),
+        ],
+    },
+]
 
-def generate_boreholes(pga_g: float = 1.05) -> list[BoreholeLog]:
-    """Generate calibrated borehole dataset for Antakya with live liquefaction safety factors."""
+
+def generate_boreholes(pga_g: float = 1.05, region: str = "antakya") -> list[BoreholeLog]:
+    """Generate calibrated borehole dataset for Antakya or Istanbul with live FS_liq."""
+    reg = region.strip().lower()
+    if reg == "istanbul":
+        raw_catalog = ISTANBUL_BOREHOLES_RAW
+    elif reg == "all":
+        raw_catalog = BOREHOLES_RAW + ISTANBUL_BOREHOLES_RAW
+    else:
+        raw_catalog = BOREHOLES_RAW
+
     boreholes: list[BoreholeLog] = []
 
-    for b_raw in BOREHOLES_RAW:
+    for b_raw in raw_catalog:
         layers: list[SoilLayer] = []
         sum_di_vsi = 0.0
         lpi_integral = 0.0
@@ -255,9 +358,9 @@ def generate_boreholes(pga_g: float = 1.05) -> list[BoreholeLog]:
     return boreholes
 
 
-def get_boreholes_geojson(pga_g: float = 1.05) -> dict[str, Any]:
+def get_boreholes_geojson(pga_g: float = 1.05, region: str = "antakya") -> dict[str, Any]:
     """Export boreholes as standard OGC GeoJSON FeatureCollection."""
-    bhs = generate_boreholes(pga_g=pga_g)
+    bhs = generate_boreholes(pga_g=pga_g, region=region)
     features = []
     for b in bhs:
         features.append(
@@ -286,6 +389,6 @@ def get_boreholes_geojson(pga_g: float = 1.05) -> dict[str, Any]:
 
     return {
         "type": "FeatureCollection",
-        "metadata": {"total_boreholes": len(bhs), "pga_g": pga_g},
+        "metadata": {"region": region, "total_boreholes": len(bhs), "pga_g": pga_g},
         "features": features,
     }

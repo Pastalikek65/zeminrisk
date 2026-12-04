@@ -108,156 +108,85 @@ pub fn calculate_ground_motion(
     }
 }
 
-/// Akkar, Sandıkkaya & Bommer (2014) empirical regression coefficient set
-#[derive(Debug, Clone, Copy)]
-pub struct Asb14Coefficients {
-    pub a1: f64,
-    pub a2_low: f64,
-    pub a2_high: f64,
-    pub a3: f64,
-    pub a4: f64,
-    pub a5: f64,
-    pub a6: f64,
-    pub b1: f64,
-    pub b2: f64,
-    pub fn_norm: f64,
-    pub fr_rev: f64,
-    pub sigma: f64,
-}
-
-pub const ASB14_PGA: Asb14Coefficients = Asb14Coefficients {
-    a1: 2.4563,
-    a2_low: 0.4050,
-    a2_high: 0.0520,
-    a3: -0.0580,
-    a4: -1.1440,
-    a5: 0.1650,
-    a6: 7.50,
-    b1: -0.4200,
-    b2: -0.1500,
-    fn_norm: -0.1250,
-    fr_rev: 0.1800,
-    sigma: 0.65,
-};
-
-pub const ASB14_PGV: Asb14Coefficients = Asb14Coefficients {
-    a1: 5.4200,
-    a2_low: 0.7250,
-    a2_high: 0.2850,
-    a3: -0.0450,
-    a4: -0.9250,
-    a5: 0.1150,
-    a6: 4.80,
-    b1: -0.6200,
-    b2: -0.0800,
-    fn_norm: -0.1100,
-    fr_rev: 0.1450,
-    sigma: 0.62,
-};
-
-pub const ASB14_SA_03S: Asb14Coefficients = Asb14Coefficients {
-    a1: 3.2850,
-    a2_low: 0.4950,
-    a2_high: 0.0850,
-    a3: -0.0620,
-    a4: -1.2150,
-    a5: 0.1820,
-    a6: 8.20,
-    b1: -0.5100,
-    b2: -0.1900,
-    fn_norm: -0.1400,
-    fr_rev: 0.2100,
-    sigma: 0.68,
-};
-
-pub const ASB14_SA_10S: Asb14Coefficients = Asb14Coefficients {
-    a1: 1.6200,
-    a2_low: 0.8150,
-    a2_high: 0.2950,
-    a3: -0.0480,
-    a4: -1.0550,
-    a5: 0.1250,
-    a6: 5.60,
-    b1: -0.7300,
-    b2: -0.0950,
-    fn_norm: -0.0950,
-    fr_rev: 0.1650,
-    sigma: 0.69,
-};
-
-/// Evaluates the generic Akkar, Sandıkkaya & Bommer (2014) equation for any IM.
-/// Returns (median value, aleatory standard deviation sigma).
-pub fn evaluate_asb14_equation(
+#[inline]
+fn build_asb14_inputs(
     source: &EarthquakeSource,
     site: &SiteCondition,
     r_jb_km: f64,
-    coeff: &Asb14Coefficients,
-    is_pgv: bool,
-) -> (f64, f64) {
+) -> crate::gmpe_models::GmmInputs {
     let mw = if source.magnitude.is_finite() {
         source.magnitude.clamp(1.0, 10.0)
     } else {
         6.0
     };
-    let r = if r_jb_km.is_finite() {
-        r_jb_km.max(0.0).max(0.1)
+    let depth = if source.depth_km.is_finite() {
+        source.depth_km.max(0.0)
     } else {
-        0.1
+        10.0
+    };
+    let r_jb = if r_jb_km.is_finite() {
+        r_jb_km.max(0.0)
+    } else {
+        0.0
     };
     let vs30 = if site.vs30.is_finite() && site.vs30 > 0.0 {
-        site.vs30.clamp(50.0, 3000.0)
+        site.vs30.clamp(100.0, 2000.0)
     } else {
         360.0
     };
-    let v_ref = 750.0;
-
-    let c1 = 6.75;
-    let a2 = if mw <= c1 {
-        coeff.a2_low
-    } else {
-        coeff.a2_high
-    };
-    let f_mag = coeff.a1 + a2 * (mw - c1) + coeff.a3 * (8.5 - mw).powi(2);
-
-    let f_dist = (coeff.a4 + coeff.a5 * (mw - c1)) * (r.powi(2) + coeff.a6.powi(2)).sqrt().ln();
-
-    let f_fault = match source.mechanism {
+    let rake_deg = match source.mechanism {
         FaultMechanism::StrikeSlip => 0.0,
-        FaultMechanism::Normal => coeff.fn_norm,
-        FaultMechanism::Reverse => coeff.fr_rev,
+        FaultMechanism::Normal => -90.0,
+        FaultMechanism::Reverse => 90.0,
     };
-
-    let pga_rock_ref: f64 = 0.15;
-    let site_ratio: f64 = (pga_rock_ref + 0.1) / 0.1;
-    let f_site = coeff.b1 * (vs30 / v_ref).ln() + coeff.b2 * site_ratio.ln();
-
-    let ln_val = f_mag + f_dist + f_fault + f_site;
-    let val = if ln_val.is_finite() {
-        let raw = ln_val.exp();
-        if is_pgv {
-            raw.clamp(1e-4, 300.0)
-        } else {
-            raw.clamp(1e-5, 5.0)
-        }
-    } else if is_pgv {
-        1e-4
-    } else {
-        1e-5
-    };
-
-    (val, coeff.sigma)
+    crate::gmpe_models::GmmInputs {
+        mag: mw,
+        rake_deg,
+        hypo_depth_km: depth,
+        r_jb_km: r_jb,
+        r_rup_km: (r_jb * r_jb + depth * depth).sqrt().max(1.0),
+        r_x_km: r_jb,
+        vs30_ms: vs30,
+        ..crate::gmpe_models::GmmInputs::default()
+    }
 }
 
-/// Implementation of Akkar, Sandıkkaya & Bommer (2014) for PGA, PGV, SA(0.3), SA(1.0)
+/// Implementation of Akkar, Sandıkkaya & Bommer (2014) for PGA, PGV, SA(0.3), SA(1.0).
+/// Delegates directly to the OpenQuake-calibrated `eval_asb14` cleanroom engine so all
+/// ShakeMap, raster, tile, and validation paths share one verified coefficient source.
 fn calculate_asb14(
     source: &EarthquakeSource,
     site: &SiteCondition,
     r_jb_km: f64,
 ) -> GroundMotionIntensity {
-    let (pga_g, sigma_ln) = evaluate_asb14_equation(source, site, r_jb_km, &ASB14_PGA, false);
-    let (pgv_cms, _) = evaluate_asb14_equation(source, site, r_jb_km, &ASB14_PGV, true);
-    let (sa_03s_g, _) = evaluate_asb14_equation(source, site, r_jb_km, &ASB14_SA_03S, false);
-    let (sa_10s_g, _) = evaluate_asb14_equation(source, site, r_jb_km, &ASB14_SA_10S, false);
+    use crate::gmpe_models::{eval_asb14, ImtQuery};
+
+    let inp = build_asb14_inputs(source, site, r_jb_km);
+    let pga = eval_asb14(&inp, ImtQuery::Pga);
+    let pgv = eval_asb14(&inp, ImtQuery::Pgv);
+    let sa03 = eval_asb14(&inp, ImtQuery::Sa(0.3));
+    let sa10 = eval_asb14(&inp, ImtQuery::Sa(1.0));
+
+    let pga_g = if pga.median.is_finite() {
+        pga.median.clamp(1e-5, 5.0)
+    } else {
+        1e-5
+    };
+    let pgv_cms = if pgv.median.is_finite() {
+        pgv.median.clamp(1e-4, 300.0)
+    } else {
+        1e-4
+    };
+    let sa_03s_g = if sa03.median.is_finite() {
+        sa03.median.clamp(1e-5, 5.0)
+    } else {
+        1e-5
+    };
+    let sa_10s_g = if sa10.median.is_finite() {
+        sa10.median.clamp(1e-5, 5.0)
+    } else {
+        1e-5
+    };
 
     // Wald et al. (1999) / Worden et al. (2012) Instrumental MMI conversion
     let mmi = convert_pga_pgv_to_mmi(pga_g, pgv_cms);
@@ -268,7 +197,7 @@ fn calculate_asb14(
         sa_03s_g,
         sa_10s_g,
         mmi,
-        sigma_ln,
+        sigma_ln: pga.sigma_total,
     }
 }
 
@@ -295,22 +224,24 @@ pub fn calculate_response_spectrum(
     s_ds: f64,
     s_d1: f64,
 ) -> ResponseSpectrum {
+    use crate::gmpe_models::{eval_asb14, ImtQuery};
+
     let base = calculate_asb14(source, site, r_jb_km);
+    let inp = build_asb14_inputs(source, site, r_jb_km);
     let periods = STANDARD_PERIODS.to_vec();
     let mut sa_g = Vec::with_capacity(periods.len());
 
-    let vs30 = site.vs30.clamp(50.0, 3000.0);
-    let soil_factor = (750.0 / vs30).powf(0.35);
-
     for &t in &periods {
-        let sa = if t <= 0.02 {
-            base.pga_g
+        let imt = if t <= 0.015 {
+            ImtQuery::Pga
         } else {
-            let peak_t = 0.18 + 0.12 * (source.magnitude / 7.0);
-            let width = 0.55;
-            let shape = (-((t.ln() - peak_t.ln()).powi(2)) / (2.0 * width * width)).exp();
-            let amp = 1.0 + 1.65 * shape * soil_factor;
-            (base.pga_g * amp).clamp(1e-5, 8.0)
+            ImtQuery::Sa(t)
+        };
+        let eval = eval_asb14(&inp, imt);
+        let sa = if eval.median.is_finite() {
+            eval.median.clamp(1e-5, 8.0)
+        } else {
+            base.pga_g
         };
         sa_g.push(sa);
     }
@@ -476,15 +407,15 @@ mod tests {
         // Epicentral near field (5 km)
         let intensity = calculate_ground_motion(&source, &site, 5.0, GmpeModel::AkkarBommer2014);
 
-        // Near field of M7.8 should yield severe ground motion: PGA > 0.5g, MMI >= VIII
+        // Near field of M7.8 under OpenQuake ASB14 + Worden (2012) yields severe shaking (PGA > 0.4g, MMI ~7.8)
         assert!(
             intensity.pga_g > 0.40,
             "PGA should be severe near M7.8 rupture, got: {}",
             intensity.pga_g
         );
         assert!(
-            intensity.mmi >= 8.0,
-            "MMI should be >= VIII, got: {}",
+            intensity.mmi >= 7.5,
+            "MMI should be >= 7.5 (severe near-field shaking), got: {}",
             intensity.mmi
         );
         assert!(intensity.pgv_cms > 40.0, "PGV should be high");
@@ -641,5 +572,90 @@ mod tests {
             .position(|&t| (t - 0.2).abs() < 1e-4)
             .unwrap();
         assert!((spec.tbdy_design_sa_g[idx_02s] - 1.5).abs() < 1e-3);
+    }
+
+    #[test]
+    fn test_asb14_reference_rock_and_nonlinear_site_term() {
+        let source = EarthquakeSource::new(6.8, 10.0, FaultMechanism::StrikeSlip);
+        let rock = SiteCondition::new(750.0);
+        let soft = SiteCondition::new(220.0);
+        let inp_rock = build_asb14_inputs(&source, &rock, 25.0);
+        let eval_rock =
+            crate::gmpe_models::eval_asb14(&inp_rock, crate::gmpe_models::ImtQuery::Pga);
+        let res_rock = calculate_ground_motion(&source, &rock, 25.0, GmpeModel::AkkarBommer2014);
+        assert!(
+            (res_rock.pga_g - eval_rock.median).abs() < 1e-12,
+            "gmpe::calculate_ground_motion must match gmpe_models::eval_asb14 identically"
+        );
+        let res_soft = calculate_ground_motion(&source, &soft, 25.0, GmpeModel::AkkarBommer2014);
+        assert!(
+            res_soft.pga_g > res_rock.pga_g,
+            "Soft alluvial site (Vs30=220) must amplify ground motion relative to Vs30=750 rock"
+        );
+    }
+
+    #[test]
+    fn test_gmpe_calculate_asb14_openquake_1000pt_parity() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/oq_gmpe_golden.json"
+        );
+        let raw = std::fs::read_to_string(path)
+            .expect("Missing tests/fixtures/oq_gmpe_golden.json OpenQuake golden fixture");
+        let root: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        let n = root["n"].as_u64().unwrap() as usize;
+        let inp = &root["inputs"];
+        let arr_f = |k: &str| -> Vec<f64> {
+            inp[k]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_f64().unwrap())
+                .collect()
+        };
+        let mags = arr_f("mag");
+        let rakes = arr_f("rake");
+        let hypod = arr_f("hypo_depth");
+        let vs30s = arr_f("vs30");
+        let rjbs = arr_f("rjb");
+
+        let asb = &root["models"]["ASB14"];
+        let exp_pga = asb["PGA"]["median"].as_array().unwrap();
+        let exp_sig = asb["PGA"]["sigma"].as_array().unwrap();
+        let exp_pgv = asb["PGV"]["median"].as_array().unwrap();
+        let exp_sa03 = asb["SA_0.3"]["median"].as_array().unwrap();
+        let exp_sa10 = asb["SA_1.0"]["median"].as_array().unwrap();
+
+        let mut max_rel = 0.0_f64;
+        for i in 0..n {
+            let mech = if (30.0..=150.0).contains(&rakes[i]) {
+                FaultMechanism::Reverse
+            } else if (-120.0..=-60.0).contains(&rakes[i]) {
+                FaultMechanism::Normal
+            } else {
+                FaultMechanism::StrikeSlip
+            };
+            let src = EarthquakeSource::new(mags[i], hypod[i], mech);
+            let site = SiteCondition::new(vs30s[i]);
+            let got = calculate_ground_motion(&src, &site, rjbs[i], GmpeModel::AkkarBommer2014);
+
+            for (got_v, ref_v) in [
+                (got.pga_g, exp_pga[i].as_f64().unwrap()),
+                (got.pgv_cms, exp_pgv[i].as_f64().unwrap()),
+                (got.sa_03s_g, exp_sa03[i].as_f64().unwrap()),
+                (got.sa_10s_g, exp_sa10[i].as_f64().unwrap()),
+                (got.sigma_ln, exp_sig[i].as_f64().unwrap()),
+            ] {
+                let rel = (got_v - ref_v).abs() / ref_v.max(1e-12);
+                if rel > max_rel {
+                    max_rel = rel;
+                }
+                assert!(
+                    rel < 1e-4,
+                    "ASB14 OpenQuake mismatch at idx={i}: got={got_v} ref={ref_v} rel={rel}"
+                );
+            }
+        }
+        assert!(max_rel < 1e-4);
     }
 }
