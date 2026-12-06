@@ -39,12 +39,20 @@ def test_real_data_lakehouse_artifacts_present() -> None:
         "istanbul_buildings_osm.parquet",
         "istanbul_roads_osm.json",
         "istanbul_facilities_osm.parquet",
-        "afad_live_cache.json",
     ]
     for fname in expected_files:
         path = REAL_DATA_DIR / fname
         assert path.exists(), f"Missing ingested artifact: {fname}"
         assert path.stat().st_size > 0, f"Empty ingested artifact: {fname}"
+
+    # afad_live_cache.json is an ephemeral gitignored live-feed snapshot cache;
+    # validate its structure when populated locally without requiring it in clean CI checkouts.
+    live_cache = REAL_DATA_DIR / "afad_live_cache.json"
+    if live_cache.exists():
+        assert live_cache.stat().st_size > 0, "Empty live cache artifact: afad_live_cache.json"
+        with open(live_cache, encoding="utf-8") as f:
+            cache_payload = json.load(f)
+        assert isinstance(cache_payload.get("events"), list)
 
     with open(REAL_DATA_DIR / "manifest.json", encoding="utf-8") as f:
         manifest = json.load(f)
